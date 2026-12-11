@@ -1,6 +1,9 @@
+use crate::error::ApiError;
 use crate::is_local_env;
 use crate::observe::email_domain;
 use common::model::enums::Locale;
+use common::model::error::ErrorCode;
+use common::model::validation::is_valid_email;
 use lettre::message::Mailbox;
 use lettre::message::header::ContentType;
 use lettre::transport::smtp::authentication::Credentials;
@@ -117,6 +120,22 @@ pub fn password_reset(to: &str, name: &str, link: &str, locale: Locale) -> Email
         subject: t!("password_reset.subject", locale = locale).into(),
         body: t!("password_reset.body", locale = locale, name = name, link = link).into(),
     }
+}
+
+pub fn invitation(to: &str, organisation: &str, link: &str, locale: Locale) -> Email {
+    let locale = locale.as_ref();
+    Email {
+        kind: "invitation",
+        to: to.into(),
+        subject: t!("invitation.subject", locale = locale, organisation = organisation).into(),
+        body: t!("invitation.body", locale = locale, organisation = organisation, email = to, link = link).into(),
+    }
+}
+
+/// The trimmed address, if it looks valid.
+pub fn checked_email(email: &str) -> Result<&str, ApiError> {
+    let email = email.trim();
+    if is_valid_email(email) { Ok(email) } else { Err(ErrorCode::InvalidEmail.into()) }
 }
 
 #[cfg(test)]

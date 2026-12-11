@@ -3,14 +3,12 @@
 use crate::i18n::Locale;
 use const_format::concatcp;
 
-pub use common::routes::{SEGMENT_EN as EN, SEGMENT_FORGOT_EN as FORGOT_EN, SEGMENT_FORGOT_FR as FORGOT_FR, SEGMENT_FR as FR};
+pub use common::routes::{SEGMENT_EN as EN, SEGMENT_FORGOT_EN as FORGOT_EN, SEGMENT_FORGOT_FR as FORGOT_FR, SEGMENT_FR as FR, SEGMENT_REGISTER_EN as REGISTER_EN, SEGMENT_REGISTER_FR as REGISTER_FR};
 
 pub const ABOUT_FR: &str = "a-propos";
 pub const ABOUT_EN: &str = "about";
 pub const LOGIN_FR: &str = "connexion";
 pub const LOGIN_EN: &str = "login";
-pub const REGISTER_FR: &str = "inscription";
-pub const REGISTER_EN: &str = "register";
 pub const CONFIRM_FR: &str = "confirmer";
 pub const CONFIRM_EN: &str = "confirm";
 pub const RESET_FR: &str = "nouveau-mot-de-passe";

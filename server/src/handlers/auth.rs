@@ -1,21 +1,21 @@
+use crate::auth::password;
 use crate::auth::session::{self, Claims};
 use crate::auth::token::{self, Purpose};
-use crate::auth::{middleware, password};
+use crate::email::{self, checked_email};
 use crate::error::{ApiError, JsonBody};
 use crate::services::Services;
-use crate::{email, fail, observe, ratelimit};
+use crate::{fail, ratelimit};
 use app::paths::Page;
 use axum::extract::Extension;
 use axum::http::{HeaderMap, StatusCode};
-use axum::middleware::from_fn;
 use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use axum::routing::post;
 use axum::{Json, Router};
 use common::dal::users::{self, Account, NewUser};
 use common::model::auth::{AuthUser, ConfirmRequest, EmailRequest, LoginRequest, RegisterRequest, ResetPasswordRequest};
 use common::model::enums::Locale;
 use common::model::error::ErrorCode;
-use common::model::validation::{is_valid_email, is_valid_name, is_valid_password};
+use common::model::validation::{is_valid_name, is_valid_password};
 use common::routes::*;
 use uuid::Uuid;
 
@@ -30,25 +30,8 @@ pub fn auth_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route(PATH_RESET_PASSWORD, post(reset_password))
 }
 
-pub fn backoffice_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new().route(PATH_ME, get(me)).layer(from_fn(middleware::require_user))
-}
-
-pub fn admin_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new().route(PATH_ME, get(me)).layer(from_fn(middleware::require_admin))
-}
-
-async fn me(Extension(user): Extension<AuthUser>) -> Json<AuthUser> {
-    Json(user)
-}
-
 fn link(services: &Services, page: Page, locale: Locale, token: &str) -> String {
     format!("{}{}?token={token}", services.base_url, page.path(locale.into()))
-}
-
-fn checked_email(email: &str) -> Result<&str, ApiError> {
-    let email = email.trim();
-    if is_valid_email(email) { Ok(email) } else { Err(ErrorCode::InvalidEmail.into()) }
 }
 
 fn check_password(password: &str) -> Result<(), ApiError> {
@@ -61,10 +44,6 @@ async fn hash(password: String) -> Result<String, ApiError> {
 
 async fn find_account(services: &Services, email: &str) -> Result<Option<Account>, ApiError> {
     users::find_by_email(&services.pool, email).await.map_err(|error| fail!("auth.find_account", error))
-}
-
-fn send_in_background(services: Services, email: email::Email) {
-    observe::spawn(async move { services.mailer.send(email).await });
 }
 
 /// Answers the same whether or not the address has an account. Its owner is told by email.
@@ -100,7 +79,7 @@ async fn register(Extension(services): Extension<Services>, headers: HeaderMap, 
             email::already_registered(&account.email, &account.first_name, &link, account.locale)
         }
     };
-    send_in_background(services, message);
+    services.send_in_background(message);
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -110,7 +89,7 @@ async fn resend_confirmation(Extension(services): Extension<Services>, headers: 
     if let Some(account) = find_account(&services, email).await?.filter(|account| !account.confirmed) {
         let token = token::issue(&services.token_secret, Purpose::ConfirmEmail, account.id, account.auth_version);
         let link = link(&services, Page::Confirm, account.locale, &token);
-        send_in_background(services, email::confirmation(&account.email, &account.first_name, &link, account.locale));
+        services.send_in_background(email::confirmation(&account.email, &account.first_name, &link, account.locale));
     }
     Ok(StatusCode::ACCEPTED)
 }
@@ -156,7 +135,7 @@ async fn forgot_password(Extension(services): Extension<Services>, headers: Head
     if let Some(account) = find_account(&services, email).await? {
         let token = token::issue(&services.token_secret, Purpose::ResetPassword, account.id, account.auth_version);
         let link = link(&services, Page::ResetPassword, account.locale, &token);
-        send_in_background(services, email::password_reset(&account.email, &account.first_name, &link, account.locale));
+        services.send_in_background(email::password_reset(&account.email, &account.first_name, &link, account.locale));
     }
     Ok(StatusCode::ACCEPTED)
 }

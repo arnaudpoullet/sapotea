@@ -42,7 +42,9 @@ fn error_text(locale: Locale, code: ErrorCode) -> String {
         ErrorCode::AccountSuspended => td_string!(locale, auth.account_suspended).to_string(),
         ErrorCode::InvalidToken => td_string!(locale, auth.invalid_token).to_string(),
         ErrorCode::TooManyRequests => td_string!(locale, auth.too_many_requests).to_string(),
-        ErrorCode::InvalidRequest | ErrorCode::Unauthorized | ErrorCode::Forbidden | ErrorCode::Internal => td_string!(locale, auth.internal).to_string(),
+        ErrorCode::InvalidRequest | ErrorCode::Unauthorized | ErrorCode::Forbidden | ErrorCode::NotFound | ErrorCode::AlreadyMember | ErrorCode::Internal => {
+            td_string!(locale, auth.internal).to_string()
+        }
     }
 }
 

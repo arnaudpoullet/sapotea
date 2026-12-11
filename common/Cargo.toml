@@ -13,5 +13,5 @@ gloo-net = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 
 [features]
-server = ["dep:sqlx"]
+server = ["dep:sqlx", "uuid/v4"]
 wasm = ["dep:gloo-net"]

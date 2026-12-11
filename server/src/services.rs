@@ -1,4 +1,5 @@
-use crate::email::Mailer;
+use crate::email::{Email, Mailer};
+use crate::observe;
 use axum_extra::extract::cookie::Key;
 use sqlx::PgPool;
 use std::env;
@@ -29,6 +30,14 @@ impl Services {
             base_url: required("BASE_URL").trim_end_matches('/').into(),
             mailer: Mailer::from_env(),
         }
+    }
+}
+
+impl Services {
+    /// Lets a handler answer without waiting for the email.
+    pub fn send_in_background(&self, email: Email) {
+        let mailer = self.mailer.clone();
+        observe::spawn(async move { mailer.send(email).await });
     }
 }
 

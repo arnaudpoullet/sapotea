@@ -11,5 +11,9 @@
   "password_reset": {
     "subject": "Reset your password",
     "body": "Hello %{name},\n\nTo choose a new password:\n\n%{link}\n\nThis link is valid for 15 minutes. If you did not ask for it, ignore this email."
+  },
+  "invitation": {
+    "subject": "Invitation to join %{organisation}",
+    "body": "Hello,\n\nYou are invited to join %{organisation} on Sapotea.\n\nOpen this page and log in with the address %{email}, or first create an account with that address:\n\n%{link}\n\nIf you did not expect this invitation, ignore this email."
   }
 }

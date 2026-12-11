@@ -5,33 +5,32 @@ use crate::i18n::{Locale, t, td_string, use_i18n};
 use common::client;
 use common::model::auth::{AuthUser, LoginRequest};
 use common::model::error::ErrorCode;
-use common::routes::{ABS_BACKOFFICE_ME, ABS_LOGIN, ABS_LOGOUT, PAGE_FORGOT_EN, PAGE_FORGOT_FR};
+use common::model::organisation::BackofficeMe;
+use common::routes::{ABS_BACKOFFICE_ME, ABS_LOGIN, ABS_LOGOUT, PAGE_FORGOT_EN, PAGE_FORGOT_FR, PAGE_REGISTER_EN, PAGE_REGISTER_FR};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
-const INPUT: &str = "rounded border border-ink/30 bg-white p-2";
+pub const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
+pub const INPUT: &str = "rounded border border-ink/30 bg-white p-2";
 
 #[derive(Debug, Clone, PartialEq)]
-enum Session {
+pub enum Session {
     Loading,
     SignedOut,
-    Denied,
     Failed,
-    SignedIn(AuthUser),
+    SignedIn(BackofficeMe),
 }
 
 async fn load() -> Session {
     match client::get(ABS_BACKOFFICE_ME).await {
         Ok(user) => Session::SignedIn(user),
         Err(ErrorCode::Unauthorized) => Session::SignedOut,
-        Err(ErrorCode::Forbidden) => Session::Denied,
         Err(_) => Session::Failed,
     }
 }
 
-fn reload(session: RwSignal<Session>) {
+pub fn reload(session: RwSignal<Session>) {
     spawn_local(async move { session.set(load().await) });
 }
 
@@ -42,29 +41,24 @@ pub fn Gate(children: ChildrenFn) -> impl IntoView {
     move || match session.get() {
         Session::Loading => ().into_any(),
         Session::SignedOut => view! { <Login session/> }.into_any(),
-        Session::Denied => view! { <Denied session/> }.into_any(),
         Session::Failed => {
             let i18n = use_i18n();
             view! { <p>{t!(i18n, common.internal)}</p> }
         }
         .into_any(),
-        Session::SignedIn(user) => view! {
-            <p class="flex gap-4">
-                <span class="grow">{user.first_name} " " {user.last_name}</span>
-                <Logout session/>
-            </p>
-            {children()}
+        Session::SignedIn(me) => {
+            let user = me.user.clone();
+            provide_context(me);
+            provide_context(session);
+            view! {
+                <p class="flex gap-4">
+                    <span class="grow">{user.first_name} " " {user.last_name}</span>
+                    <Logout session/>
+                </p>
+                {children()}
+            }
         }
         .into_any(),
-    }
-}
-
-#[component]
-fn Denied(session: RwSignal<Session>) -> impl IntoView {
-    let i18n = use_i18n();
-    view! {
-        <p>{t!(i18n, common.no_organisation)}</p>
-        <Logout session/>
     }
 }
 
@@ -129,15 +123,21 @@ fn Login(session: RwSignal<Session>) -> impl IntoView {
                     Locale::fr => PAGE_FORGOT_FR,
                     Locale::en => PAGE_FORGOT_EN,
                 }}>{t!(i18n, common.forgot)}</a>
+            <a class="text-brand underline" rel="external" href={move || match i18n.get_locale() {
+                    Locale::fr => PAGE_REGISTER_FR,
+                    Locale::en => PAGE_REGISTER_EN,
+                }}>{t!(i18n, common.register)}</a>
         </form>
     }
 }
 
-fn error_text(locale: Locale, code: ErrorCode) -> String {
+pub fn error_text(locale: Locale, code: ErrorCode) -> String {
     match code {
         ErrorCode::InvalidCredentials => td_string!(locale, common.invalid_credentials).to_string(),
         ErrorCode::EmailUnconfirmed => td_string!(locale, common.email_unconfirmed).to_string(),
         ErrorCode::AccountSuspended => td_string!(locale, common.account_suspended).to_string(),
+        ErrorCode::InvalidEmail => td_string!(locale, common.invalid_email).to_string(),
+        ErrorCode::AlreadyMember => td_string!(locale, common.already_member).to_string(),
         ErrorCode::TooManyRequests => td_string!(locale, common.too_many_requests).to_string(),
         _ => td_string!(locale, common.internal).to_string(),
     }

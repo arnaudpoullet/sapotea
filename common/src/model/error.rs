@@ -18,6 +18,8 @@ pub enum ErrorCode {
     TooManyRequests,
     Unauthorized,
     Forbidden,
+    NotFound,
+    AlreadyMember,
     Internal,
 }
 

@@ -11,5 +11,17 @@
   "account_suspended": "This account is suspended.",
   "too_many_requests": "Too many attempts. Try again later.",
   "internal": "Something went wrong. Try again.",
-  "no_organisation": "You do not belong to any organisation."
+  "no_organisation": "You do not belong to any organisation. Ask its owner for an invitation.",
+  "register": "Create an account",
+  "invalid_email": "This email address is not valid.",
+  "already_member": "This person already belongs to the organisation.",
+  "owner": "owner",
+  "member": "member",
+  "accept": "Accept the invitation",
+  "remove": "Remove",
+  "cancel": "Cancel the invitation",
+  "invited": "invitation sent",
+  "invite": "Invite",
+  "invite_email": "Email address of the person to invite",
+  "confirm_removal": "Remove this person from the organisation?"
 }

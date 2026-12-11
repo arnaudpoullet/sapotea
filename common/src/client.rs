@@ -31,6 +31,10 @@ pub async fn post_empty(path: &str, body: &impl Serialize) -> Result<(), ErrorCo
     send(path, body).await.map(|_| ())
 }
 
+pub async fn delete(path: &str) -> Result<(), ErrorCode> {
+    checked(Request::delete(path).send().await).await.map(|_| ())
+}
+
 async fn send(path: &str, body: &impl Serialize) -> Result<Response, ErrorCode> {
     checked(Request::post(path).json(body).map_err(unexpected)?.send().await).await
 }

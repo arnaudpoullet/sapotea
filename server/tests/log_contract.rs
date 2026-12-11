@@ -33,8 +33,9 @@ fn background_tasks_keep_their_request() {
 
 /// Axum's extractors answer a bad request with their own, technical, message.
 #[test]
-fn handlers_read_bodies_with_json_body() {
+fn handlers_use_extractors_that_reveal_nothing() {
     for (path, source) in sources() {
         assert!(!source.contains("): Json<"), "{path}: use JsonBody");
+        assert!(!source.contains("): Path<"), "{path}: use Ids");
     }
 }

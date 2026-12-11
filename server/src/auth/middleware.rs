@@ -2,13 +2,14 @@ use super::session::{self, Claims};
 use crate::error::ApiError;
 use crate::services::Services;
 use crate::{fail, observe};
-use axum::extract::{Request, State};
+use axum::extract::{Extension, RawPathParams, Request, State};
 use axum::http::HeaderValue;
 use axum::http::header::{CACHE_CONTROL, SET_COOKIE};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use common::dal::users;
+use common::dal::{organisations, users};
 use common::model::auth::AuthUser;
+use common::model::enums::OrganisationRole;
 use common::model::error::ErrorCode;
 
 /// Adds the signed-in `AuthUser`, if any, to the request, and renews an ageing session.
@@ -56,5 +57,25 @@ pub async fn require_admin(request: Request, next: Next) -> Result<Response, Api
         Some(user) if user.admin => Ok(next.run(request).await),
         Some(_) => Err(ErrorCode::Forbidden.into()),
         None => Err(ErrorCode::Unauthorized.into()),
+    }
+}
+
+/// For routes under `{organisation_id}`. Adds the user's `OrganisationRole` in it. Read from
+/// the database each time, so removing a member takes effect at once.
+pub async fn require_member(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>, parameters: RawPathParams, mut request: Request, next: Next) -> Result<Response, ApiError> {
+    let organisation_id = parameters.iter().find(|(name, _)| *name == "organisation_id").and_then(|(_, value)| value.parse().ok());
+    let organisation_id = organisation_id.ok_or(ErrorCode::NotFound)?;
+    let role = organisations::role(&services.pool, organisation_id, user.id)
+        .await
+        .map_err(|error| fail!("auth.require_member", error, %organisation_id))?
+        .ok_or(ErrorCode::Forbidden)?;
+    request.extensions_mut().insert(role);
+    Ok(next.run(request).await)
+}
+
+pub async fn require_owner(Extension(role): Extension<OrganisationRole>, request: Request, next: Next) -> Result<Response, ApiError> {
+    match role {
+        OrganisationRole::Owner => Ok(next.run(request).await),
+        OrganisationRole::Member => Err(ErrorCode::Forbidden.into()),
     }
 }

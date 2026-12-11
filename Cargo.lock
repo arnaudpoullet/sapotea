@@ -366,6 +366,7 @@ dependencies = [
  "leptos_i18n",
  "leptos_i18n_build",
  "leptos_router",
+ "uuid",
 ]
 
 [[package]]

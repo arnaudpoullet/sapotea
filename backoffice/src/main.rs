@@ -1,8 +1,10 @@
+mod organisations;
 mod session;
 
 include!(concat!(env!("OUT_DIR"), "/i18n/mod.rs"));
 
 use crate::i18n::{I18nContextProvider, Locale, t, use_i18n};
+use crate::organisations::{Home, OrganisationPage};
 use crate::session::Gate;
 use common::routes::BACKOFFICE_MOUNT;
 use leptos::prelude::*;
@@ -22,7 +24,8 @@ fn App() -> impl IntoView {
             <main class="p-4">
                 <Router base=BACKOFFICE_MOUNT>
                     <Gate><Routes fallback=NotFound>
-                        <Route path=path!("/") view=Dashboard/>
+                        <Route path=path!("/") view=Home/>
+                        <Route path=path!("/organisations/:organisation_id") view=OrganisationPage/>
                     </Routes></Gate>
                 </Router>
             </main>
@@ -45,16 +48,10 @@ fn Header() -> impl IntoView {
     };
     view! {
         <header class="flex items-center gap-4 p-4">
-            <span class="grow font-bold text-brand">"Sapotea - " {t!(i18n, common.title)}</span>
+            <a class="grow font-bold text-brand" href=format!("{BACKOFFICE_MOUNT}/")>"Sapotea - " {t!(i18n, common.title)}</a>
             <button on:click=toggle>{other_language}</button>
         </header>
     }
-}
-
-#[component]
-fn Dashboard() -> impl IntoView {
-    let i18n = use_i18n();
-    view! { <h1 class="text-3xl">{t!(i18n, common.title)}</h1> }
 }
 
 #[component]

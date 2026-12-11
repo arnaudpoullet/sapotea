@@ -11,6 +11,16 @@ pub enum Locale {
     En,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "organisation_role", rename_all = "snake_case"))]
+pub enum OrganisationRole {
+    /// Manages the members. Each organisation has one.
+    Owner,
+    Member,
+}
+
 impl Locale {
     /// The first supported language in an `Accept-Language` header, else the default.
     /// Browsers list languages in order of preference, so weights are ignored.

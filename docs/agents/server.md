@@ -4,7 +4,7 @@
 
 - Each handler module exports a `*_routes()` function that registers relative `PATH_*` constants.
 - `main.rs` merges them and nests each group once under its base constant.
-- Wrap the whole `ADMIN_BASE` router in `require_admin` and the whole `BACKOFFICE_BASE` router in `require_user`. The back-office is for members of an organisation: once organisations exist, it must check membership instead.
+- Wrap the whole `ADMIN_BASE` router in `require_admin` and the whole `BACKOFFICE_BASE` router in `require_user`. `require_user` only guards `/me` and accepting an invitation: every other back-office route must be nested under `PATH_ORGANISATION`, behind `require_member`, and behind `require_owner` if only the owner may use it.
 - Inject shared resources as one `Extension<Services>`. The router state is `LeptosOptions`, because `leptos_axum` needs it.
 - A handler extracts, validates, calls the DAL, and maps to a shared response type.
 
@@ -12,7 +12,7 @@
 
 - A failing handler answers through a `fail!("module.handler.operation", error, field = %value)` macro. The macro logs the single event for that failure. Never log the same failure before calling it.
 - **Technical errors never leave the API.** A response carries only an `ErrorCode` from `common`, and the cause goes to the log. The front-ends translate the code into a message for the user. `x-request-id` links a response to its log lines.
-- Read bodies with `JsonBody`, never Axum's `Json`, whose rejection exposes parser messages.
+- Read bodies with `JsonBody` and URL ids with `Ids`, never Axum's `Json` and `Path`, whose rejections expose parser messages.
 - Every `error!` and `warn!` names a stable `action`. Background retries add `attempt`, `retryable`, or `outcome`.
 - Identifier fields end in `_id`.
 - A request span carries `request_id`, `method`, the matched `route`, and `actor_user_id`. Don't repeat them. Never log the raw URL, because query strings carry tokens.
@@ -37,7 +37,13 @@
 - Every token has a `purpose`, checked on use, so that tokens are not interchangeable.
 - Registration, resending, and reset requests always return 202, to prevent email enumeration. Login and emails are rate-limited (`ratelimit.rs`).
 - The first admin is set with `server make-admin <email>`, once the account is confirmed.
-- Organisations (next): only an admin creates one, by inviting its owner. Members are owners or members. Google and Facebook sign-in follow. No Apple sign-in.
+- Google and Facebook sign-in come next. No Apple sign-in.
+
+## Organisations
+
+- Only an admin creates an organisation, by inviting its owner. Each has one owner, who invites and removes members. A user can belong to several.
+- An invitation belongs to an email address. Whoever confirmed that address sees it in the back-office and accepts it, so the emailed link carries no token. It does not expire, but it can be cancelled.
+- Membership and role are read from the database on each request.
 - Accept a `next` redirect only if it is a local path.
 
 ## Email

@@ -9,6 +9,7 @@ common = { workspace = true, features = ["wasm"] }
 leptos = { workspace = true }
 leptos_router = { workspace = true }
 leptos_i18n = { workspace = true, features = ["cookie", "icu_compiled_data"] }
+uuid = { workspace = true }
 console_error_panic_hook = { workspace = true }
 
 # Per target, so that `csr` never unifies into the server's build.

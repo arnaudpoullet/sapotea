@@ -3,9 +3,10 @@ mod test_utils;
 use axum::http::{StatusCode, header};
 use axum::response::Response;
 use common::dal::users;
-use common::model::auth::{AuthUser, ConfirmRequest, EmailRequest, LoginRequest, RegisterRequest, ResetPasswordRequest};
+use common::model::auth::{ConfirmRequest, EmailRequest, LoginRequest, RegisterRequest, ResetPasswordRequest};
 use common::model::enums::Locale;
 use common::model::error::{ErrorCode, ErrorResponse};
+use common::model::organisation::BackofficeMe;
 use common::routes::*;
 use test_utils::{TestApp, assert_status, session_cookie, text, token_in};
 
@@ -80,7 +81,7 @@ async fn registers_confirms_and_logs_in() {
     let response = login(&app, "ADA@example.com ", PASSWORD).await;
     assert_status(&response, StatusCode::OK);
     let cookie = session_cookie(&response);
-    let user: AuthUser = serde_json::from_str(&text(app.get(ABS_BACKOFFICE_ME, Some(&cookie)).await).await).unwrap();
+    let BackofficeMe { user, .. } = serde_json::from_str(&text(app.get(ABS_BACKOFFICE_ME, Some(&cookie)).await).await).unwrap();
     assert_eq!((user.first_name.as_str(), user.locale, user.admin), ("Ada", Locale::En, false));
 }
 

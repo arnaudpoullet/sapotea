@@ -9,8 +9,8 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
-const INPUT: &str = "rounded border border-ink/30 bg-white p-2";
+pub const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
+pub const INPUT: &str = "rounded border border-ink/30 bg-white p-2";
 
 #[derive(Debug, Clone, PartialEq)]
 enum Session {
@@ -118,11 +118,14 @@ fn Login(session: RwSignal<Session>) -> impl IntoView {
     }
 }
 
-fn error_text(code: ErrorCode) -> &'static str {
+pub fn error_text(code: ErrorCode) -> &'static str {
     match code {
         ErrorCode::InvalidCredentials => "The email address or password is incorrect.",
         ErrorCode::EmailUnconfirmed => "Confirm your email address first.",
         ErrorCode::AccountSuspended => "This account is suspended.",
+        ErrorCode::InvalidEmail => "This email address is not valid.",
+        ErrorCode::InvalidName => "Enter a name.",
+        ErrorCode::NotFound => "This no longer exists. Reload the page.",
         ErrorCode::TooManyRequests => "Too many attempts. Try again later.",
         _ => "Something went wrong. Try again.",
     }

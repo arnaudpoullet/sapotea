@@ -1,7 +1,8 @@
 use crate::auth::middleware::load_session;
-use crate::handlers::auth::{admin_routes, auth_routes, backoffice_routes};
+use crate::handlers::auth::auth_routes;
 use crate::handlers::health::health_routes;
 use crate::handlers::landing::redirect_to_language;
+use crate::handlers::organisations::{admin_routes, backoffice_routes};
 use crate::observe::request_context;
 use crate::services::Services;
 use app::{App, shell};

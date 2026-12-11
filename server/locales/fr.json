@@ -11,5 +11,9 @@
   "password_reset": {
     "subject": "Réinitialisez votre mot de passe",
     "body": "Bonjour %{name},\n\nPour choisir un nouveau mot de passe :\n\n%{link}\n\nCe lien est valable 15 minutes. Si vous n'avez rien demandé, ignorez cet e-mail."
+  },
+  "invitation": {
+    "subject": "Invitation à rejoindre %{organisation}",
+    "body": "Bonjour,\n\nVous êtes invité(e) à rejoindre %{organisation} sur Sapotea.\n\nOuvrez cette page et connectez-vous avec l'adresse %{email}, ou créez d'abord un compte avec cette adresse :\n\n%{link}\n\nSi vous n'attendiez pas cette invitation, ignorez cet e-mail."
   }
 }

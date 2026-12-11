@@ -1,5 +1,7 @@
+mod organisations;
 mod session;
 
+use crate::organisations::Organisations;
 use crate::session::Gate;
 use common::routes::ADMIN_MOUNT;
 use leptos::prelude::*;
@@ -18,14 +20,9 @@ fn App() -> impl IntoView {
         <main class="p-4">
             <Router base=ADMIN_MOUNT>
                 <Gate><Routes fallback=|| "This page does not exist.">
-                    <Route path=path!("/") view=Dashboard/>
+                    <Route path=path!("/") view=Organisations/>
                 </Routes></Gate>
             </Router>
         </main>
     }
-}
-
-#[component]
-fn Dashboard() -> impl IntoView {
-    view! { <h1 class="text-3xl">"Admin"</h1> }
 }
