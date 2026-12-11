@@ -18,6 +18,7 @@ strum = { workspace = true }
 hmac = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
+base64 = { workspace = true }
 lettre = { workspace = true }
 rust-i18n = { workspace = true }
 serde = { workspace = true }
@@ -39,4 +40,6 @@ fast-password-hash = []
 [dev-dependencies]
 server = { path = ".", features = ["fast-password-hash"] }
 tower = { workspace = true }
+rsa = { workspace = true }
+rand = { workspace = true }
 http-body-util = { workspace = true }

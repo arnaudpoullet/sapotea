@@ -9,6 +9,11 @@ Never run `terraform apply`, write a secret, or deploy unless the user asks for 
 - The lint job compiles queries from `.sqlx/`, and the test job against a migrated database. Together they catch a missing or stale query cache.
 - It also runs on `main`, so that PRs inherit a warm cache.
 
+## Dependencies
+
+- Dependabot opens update PRs weekly. `wasm-bindgen` is excluded: update it by hand, together with both `Trunk.toml` files.
+- `audit.yml` runs `cargo deny` when dependencies change, and weekly. Don't make it a required check: it does not run on every PR.
+
 ## Deployment
 
 A push to `main` runs:
@@ -33,14 +38,29 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 | Stage | Applied | Contains |
 |---|---|---|
 | `bootstrap/` | Once, by a person | Versioned state bucket |
-| `stage1-infra/` | Each deploy | APIs, registry, secret containers, service accounts, WIF, assets bucket |
-| `stage2-run/` | Each deploy | Cloud Run service, domain mapping |
+| `stage1-infra/` | Each deploy | APIs, registry, secret containers, service accounts and their rights, WIF, assets bucket |
+| `stage2-run/` | Each deploy | Cloud Run service, Cloud Scheduler jobs, domain mapping, error alerts |
 
 - Authenticate GitHub to GCP with Workload Identity Federation, restricted to this repository. There are no service-account keys. Stage 1 creates that federation, so a person runs its first apply locally.
+- Only `main` may deploy: the federation refuses every other branch.
+- Cloud Run speaks HTTP/2 to the server (`h2c`), which needs axum's `http2` feature.
+- List a social provider in `social_providers` only once its secrets have values, or Cloud Run refuses to start.
 - Terraform creates secret containers. A person adds the values.
 - Give the runtime service account only secret access and the assets bucket.
 - The assets bucket is private, with public access prevention enforced.
+- Use Cloud Run's request-based billing. The CPU stops between requests, so nothing runs in the background.
+- A Cloud Scheduler job posts to `/api/tasks/send-emails` every minute, with an OIDC token from its own service account and `BASE_URL` as the audience. Terraform sets `SCHEDULER_SERVICE_ACCOUNT` itself. It needs no IAM role, because the service is public and checks the token itself.
 - Start Cloud Run at 1 CPU, 256 MiB, 0 to 3 instances. Raise memory first if image processing struggles.
+
+### First deployment
+
+A person does this once, in order:
+
+1. Apply `bootstrap/`.
+2. Apply `stage1-infra/`, after `terraform init -backend-config="bucket=<state bucket>"`.
+3. Add a value to each secret that is used, named `sapotea-<lowercase variable>`.
+4. In Google Search Console, add the deploy service account as an owner of the domain.
+5. Apply `stage2-run/`, then create the DNS records it outputs.
 
 ## Environment variables
 
@@ -52,6 +72,7 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 | `BASE_URL` | Public origin, no trailing slash. Needed at build time and runtime |
 | `SES_SMTP_HOST`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_FROM_EMAIL` | Email |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Social login. Without its pair, a provider is hidden |
+| `SCHEDULER_SERVICE_ACCOUNT` | Email of the service account that may start scheduled tasks. Unused if `ENV=local` |
 | `ASSETS_BUCKET` | Image bucket, unless `ENV=local` |
 | `ENV` | `local` selects disk storage and readable logs |
 | `LEPTOS_SITE_ADDR`, `LEPTOS_SITE_ROOT`, `LEPTOS_OUTPUT_NAME`, `LEPTOS_HASH_FILES` | Leptos serving |

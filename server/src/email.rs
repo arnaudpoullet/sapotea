@@ -1,6 +1,5 @@
 use crate::error::ApiError;
 use crate::is_local_env;
-use crate::observe::email_domain;
 use common::model::enums::Locale;
 use common::model::error::ErrorCode;
 use common::model::validation::is_valid_email;
@@ -9,6 +8,7 @@ use lettre::message::header::ContentType;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use rust_i18n::t;
+use std::borrow::Cow;
 use std::env;
 use std::error::Error;
 use std::sync::{Arc, Mutex};
@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Email {
     /// Names the kind of email in the log.
-    pub kind: &'static str,
+    pub kind: Cow<'static, str>,
     pub to: String,
     pub subject: String,
     pub body: String,
@@ -52,20 +52,41 @@ impl Mailer {
         }
     }
 
-    /// Sending is best effort: a failure is logged and the user can ask again.
-    pub async fn send(&self, email: Email) {
+    pub async fn send(&self, email: Email) -> Result<(), SendError> {
         match self {
-            Self::Smtp(smtp) => {
-                let domain = email_domain(&email.to).to_owned();
-                let kind = email.kind;
-                match send_smtp(smtp, email).await {
-                    Ok(()) => tracing::info!(kind, email_domain = domain, "email sent"),
-                    Err(error) => tracing::error!(action = "email.send", kind, email_domain = domain, %error, "email not sent"),
-                }
-            }
+            Self::Smtp(smtp) => send_smtp(smtp, email).await?,
             Self::Log => tracing::info!("email\nTo: {}\nSubject: {}\n\n{}", email.to, email.subject, email.body),
             Self::Memory(emails) => emails.lock().expect("no test panicked while sending").push(email),
-            Self::Disabled => tracing::error!(action = "email.send", kind = email.kind, "email not sent: SMTP is not configured"),
+            Self::Disabled => {
+                return Err(SendError {
+                    retryable: true,
+                    reason: "SMTP is not configured".into(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Never holds the mail server's own message, which can quote the address.
+#[derive(Debug)]
+pub struct SendError {
+    pub retryable: bool,
+    pub reason: String,
+}
+
+impl From<lettre::transport::smtp::Error> for SendError {
+    fn from(error: lettre::transport::smtp::Error) -> Self {
+        let reason = match error.status() {
+            Some(code) => format!("the mail server answered {code}"),
+            None if error.is_timeout() => "timeout".into(),
+            None => "connection failed".into(),
+        };
+        // Bad credentials are a permanent error too, but ours to fix, and not the email's fault.
+        let code = error.status().map(u16::from);
+        Self {
+            retryable: !error.is_permanent() || matches!(code, Some(530 | 535)),
+            reason,
         }
     }
 }
@@ -80,13 +101,18 @@ fn smtp_from_env() -> Result<Mailer, Box<dyn Error>> {
     })))
 }
 
-async fn send_smtp(smtp: &Smtp, email: Email) -> Result<(), Box<dyn Error + Send + Sync>> {
+async fn send_smtp(smtp: &Smtp, email: Email) -> Result<(), SendError> {
+    let unusable = |reason: &str| SendError {
+        retryable: false,
+        reason: reason.into(),
+    };
     let message = Message::builder()
         .from(smtp.from.clone())
-        .to(email.to.parse()?)
+        .to(email.to.parse().map_err(|_| unusable("invalid address"))?)
         .subject(email.subject)
         .header(ContentType::TEXT_PLAIN)
-        .body(email.body)?;
+        .body(email.body)
+        .map_err(|_| unusable("invalid message"))?;
     smtp.transport.send(message).await?;
     Ok(())
 }
@@ -94,7 +120,7 @@ async fn send_smtp(smtp: &Smtp, email: Email) -> Result<(), Box<dyn Error + Send
 pub fn confirmation(to: &str, name: &str, link: &str, locale: Locale) -> Email {
     let locale = locale.as_ref();
     Email {
-        kind: "confirmation",
+        kind: "confirmation".into(),
         to: to.into(),
         subject: t!("confirmation.subject", locale = locale).into(),
         body: t!("confirmation.body", locale = locale, name = name, link = link).into(),
@@ -105,7 +131,7 @@ pub fn confirmation(to: &str, name: &str, link: &str, locale: Locale) -> Email {
 pub fn already_registered(to: &str, name: &str, link: &str, locale: Locale) -> Email {
     let locale = locale.as_ref();
     Email {
-        kind: "already_registered",
+        kind: "already_registered".into(),
         to: to.into(),
         subject: t!("already_registered.subject", locale = locale).into(),
         body: t!("already_registered.body", locale = locale, name = name, link = link).into(),
@@ -115,7 +141,7 @@ pub fn already_registered(to: &str, name: &str, link: &str, locale: Locale) -> E
 pub fn password_reset(to: &str, name: &str, link: &str, locale: Locale) -> Email {
     let locale = locale.as_ref();
     Email {
-        kind: "password_reset",
+        kind: "password_reset".into(),
         to: to.into(),
         subject: t!("password_reset.subject", locale = locale).into(),
         body: t!("password_reset.body", locale = locale, name = name, link = link).into(),
@@ -125,7 +151,7 @@ pub fn password_reset(to: &str, name: &str, link: &str, locale: Locale) -> Email
 pub fn invitation(to: &str, organisation: &str, link: &str, locale: Locale) -> Email {
     let locale = locale.as_ref();
     Email {
-        kind: "invitation",
+        kind: "invitation".into(),
         to: to.into(),
         subject: t!("invitation.subject", locale = locale, organisation = organisation).into(),
         body: t!("invitation.body", locale = locale, organisation = organisation, email = to, link = link).into(),

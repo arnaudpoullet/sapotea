@@ -112,7 +112,7 @@ async fn an_admin_creates_an_organisation_by_inviting_its_owner() {
     let admin = admin(&app).await;
     assert_status(&create(&app, &admin, " Owner@Example.com").await, StatusCode::CREATED);
     let email = app.next_email().await;
-    assert_eq!((email.kind, email.to.as_str()), ("invitation", "Owner@Example.com"));
+    assert_eq!((&*email.kind, email.to.as_str()), ("invitation", "Owner@Example.com"));
     assert!(email.body.contains("join Acme") && email.body.contains("http://localhost:3000/backoffice/"), "{}", email.body);
 
     let list: Vec<OrganisationSummary> = json(app.get(ABS_ADMIN_ORGANISATIONS, Some(&admin)).await).await;

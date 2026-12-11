@@ -72,7 +72,7 @@ async fn registers_confirms_and_logs_in() {
     let app = TestApp::new().await;
     assert_status(&register(&app).await, StatusCode::ACCEPTED);
     let email = app.next_email().await;
-    assert_eq!((email.kind, email.to.as_str()), ("confirmation", EMAIL));
+    assert_eq!((&*email.kind, email.to.as_str()), ("confirmation", EMAIL));
     assert!(email.body.contains("http://localhost:3000/en/confirm?token="), "{}", email.body);
 
     assert_error(login(&app, EMAIL, PASSWORD).await, StatusCode::FORBIDDEN, ErrorCode::EmailUnconfirmed).await;
@@ -95,7 +95,7 @@ async fn registration_is_validated() {
     ] {
         assert_error(register_as(&app, email, password, name).await, StatusCode::UNPROCESSABLE_ENTITY, code).await;
     }
-    assert_eq!(app.email_count(), 0);
+    assert_eq!(app.email_count().await, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -162,7 +162,7 @@ async fn an_unknown_address_gets_the_same_answers_and_no_email() {
     }
     assert_error(login(&app, &request.email, PASSWORD).await, StatusCode::UNAUTHORIZED, ErrorCode::InvalidCredentials).await;
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    assert_eq!(app.email_count(), 0);
+    assert_eq!(app.email_count().await, 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

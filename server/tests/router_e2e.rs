@@ -116,3 +116,36 @@ async fn precompressed_files_are_served() {
     assert_eq!(response.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
     std::fs::remove_dir_all(site_root).unwrap();
 }
+
+fn header(response: &Response, name: &str) -> String {
+    response.headers()[name].to_str().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_response_carries_the_security_headers() {
+    for path in ["/fr", "/fr/unknown", ABS_HEALTH, "/api/unknown", "/sw.js", "/backoffice", "/backoffice/"] {
+        let response = get(path).await;
+        assert_eq!(header(&response, "x-content-type-options"), "nosniff", "{path}");
+        assert_eq!(header(&response, "referrer-policy"), "same-origin", "{path}");
+        let policy = header(&response, "content-security-policy");
+        assert!(policy.contains("frame-ancestors 'none'"), "{path}: {policy}");
+        assert!(!policy.contains("script-src 'self' 'unsafe-inline'"), "{path}: {policy}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn inline_scripts_carry_the_nonce_of_their_page() {
+    for path in ["/fr", "/fr/unknown"] {
+        let response = get(path).await;
+        let policy = header(&response, "content-security-policy");
+        let nonce = policy.split("'nonce-").nth(1).expect(path).split('\'').next().unwrap().to_owned();
+        let html = text(response).await;
+        let inline = html.split("<script").skip(1).filter(|script| !script.split('>').next().unwrap().contains("src="));
+        let mut count = 0;
+        for script in inline {
+            count += 1;
+            assert!(script.split('>').next().unwrap().contains(&nonce), "{path}: {script}");
+        }
+        assert!(count > 0, "{path}");
+    }
+}

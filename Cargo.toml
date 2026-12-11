@@ -19,8 +19,9 @@ strum = { version = "0.28", features = ["derive"] }
 const_format = "0.2"
 uuid = { version = "1", features = ["serde"] }
 
-axum = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+# Cloud Run forwards requests over HTTP/2, see `h2c` in terraform/stage2-run/main.tf.
+axum = { version = "0.8", features = ["http2"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
 axum-extra = { version = "0.12", features = ["cookie-private"] }
 http = "1"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "migrate", "macros", "derive"] }
@@ -30,10 +31,14 @@ reqwest = { version = "0.13", default-features = false, features = ["form", "jso
 hmac = "0.13"
 sha2 = "0.11"
 hex = "0.4"
+# For tests. The same version as jsonwebtoken uses.
+rsa = "0.10"
+rand = "0.10"
+base64 = "0.22"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots", "hostname"] }
 rust-i18n = "4"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.7", features = ["fs", "compression-gzip", "compression-zstd"] }
+tower-http = { version = "0.7", features = ["fs", "set-header", "compression-gzip", "compression-zstd"] }
 http-body-util = "0.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    # Time for a broken or malicious release to be withdrawn. Security fixes don't wait.
+    cooldown:
+      default-days: 7
+    groups:
+      leptos:
+        patterns: ["leptos*"]
+      minor:
+        patterns: ["*"]
+        exclude-patterns: ["leptos*"]
+        update-types: [minor, patch]
+    ignore:
+      # Update by hand, together with both Trunk.toml files.
+      - dependency-name: wasm-bindgen
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,6 +1,7 @@
 use crate::auth::middleware::{require_admin, require_member, require_owner, require_user};
 use crate::email::{self, checked_email};
 use crate::error::{ApiError, Ids, JsonBody};
+use crate::outbox;
 use crate::services::Services;
 use crate::{fail, ratelimit};
 use axum::extract::Extension;
@@ -148,6 +149,5 @@ async fn send_invitation(services: Services, email: &str, organisation: &str, re
     let account = users::find_by_email(&services.pool, email).await.map_err(|error| fail!("organisations.send_invitation", error))?;
     let locale = account.map_or(request.locale, |account| account.locale);
     let link = format!("{}{BACKOFFICE_MOUNT}/", services.base_url);
-    services.send_in_background(email::invitation(email, organisation, &link, locale));
-    Ok(())
+    outbox::queue(&services, &email::invitation(email, organisation, &link, locale)).await
 }

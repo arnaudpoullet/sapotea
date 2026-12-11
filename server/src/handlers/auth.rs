@@ -4,7 +4,7 @@ use crate::auth::token::{self, Purpose};
 use crate::email::{self, checked_email};
 use crate::error::{ApiError, JsonBody};
 use crate::services::Services;
-use crate::{fail, ratelimit};
+use crate::{fail, outbox, ratelimit};
 use app::paths::Page;
 use axum::extract::Extension;
 use axum::http::{HeaderMap, StatusCode};
@@ -73,13 +73,14 @@ async fn register(Extension(services): Extension<Services>, headers: HeaderMap, 
         }
         None => {
             let Some(account) = find_account(&services, email).await? else {
+                outbox::queue_decoy(&services).await?;
                 return Ok(StatusCode::ACCEPTED);
             };
             let link = format!("{}{}", services.base_url, Page::ForgotPassword.path(account.locale.into()));
             email::already_registered(&account.email, &account.first_name, &link, account.locale)
         }
     };
-    services.send_in_background(message);
+    outbox::queue(&services, &message).await?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -89,7 +90,9 @@ async fn resend_confirmation(Extension(services): Extension<Services>, headers: 
     if let Some(account) = find_account(&services, email).await?.filter(|account| !account.confirmed) {
         let token = token::issue(&services.token_secret, Purpose::ConfirmEmail, account.id, account.auth_version);
         let link = link(&services, Page::Confirm, account.locale, &token);
-        services.send_in_background(email::confirmation(&account.email, &account.first_name, &link, account.locale));
+        outbox::queue(&services, &email::confirmation(&account.email, &account.first_name, &link, account.locale)).await?;
+    } else {
+        outbox::queue_decoy(&services).await?;
     }
     Ok(StatusCode::ACCEPTED)
 }
@@ -135,7 +138,9 @@ async fn forgot_password(Extension(services): Extension<Services>, headers: Head
     if let Some(account) = find_account(&services, email).await? {
         let token = token::issue(&services.token_secret, Purpose::ResetPassword, account.id, account.auth_version);
         let link = link(&services, Page::ResetPassword, account.locale, &token);
-        services.send_in_background(email::password_reset(&account.email, &account.first_name, &link, account.locale));
+        outbox::queue(&services, &email::password_reset(&account.email, &account.first_name, &link, account.locale)).await?;
+    } else {
+        outbox::queue_decoy(&services).await?;
     }
     Ok(StatusCode::ACCEPTED)
 }

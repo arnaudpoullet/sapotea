@@ -4,21 +4,24 @@ use crate::handlers::health::health_routes;
 use crate::handlers::landing::redirect_to_language;
 use crate::handlers::organisations::{admin_routes, backoffice_routes};
 use crate::handlers::social::social_routes;
+use crate::handlers::tasks::task_routes;
 use crate::observe::request_context;
+use crate::security::{allow_page_scripts, set_headers, spa_policy};
 use crate::services::Services;
 use app::{App, shell};
 use axum::extract::{Request, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use axum::{Extension, Router};
-use common::routes::{ADMIN_BASE, ADMIN_MOUNT, API_BASE, AUTH_BASE, BACKOFFICE_BASE, BACKOFFICE_MOUNT};
+use common::routes::{ADMIN_BASE, ADMIN_MOUNT, API_BASE, AUTH_BASE, BACKOFFICE_BASE, BACKOFFICE_MOUNT, TASKS_BASE};
 use leptos::prelude::LeptosOptions;
-use leptos_axum::{LeptosRoutes, file_and_error_handler, generate_route_list};
+use leptos_axum::{LeptosRoutes, file_and_error_handler_with_context, generate_route_list};
 use tower_http::compression::CompressionLayer;
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
 
 const CACHE_FOREVER: HeaderValue = HeaderValue::from_static("public, max-age=31536000, immutable");
 const CACHE_REVALIDATE: HeaderValue = HeaderValue::from_static("no-cache");
@@ -34,12 +37,13 @@ pub fn build_router(options: LeptosOptions, services: Services) -> Router {
         .nest(AUTH_BASE, auth_routes().merge(social_routes()))
         .nest(BACKOFFICE_BASE, backoffice_routes())
         .nest(ADMIN_BASE, admin_routes())
+        .nest(TASKS_BASE, task_routes())
         .fallback(|| async { StatusCode::NOT_FOUND });
 
     let dynamic = Router::new()
         .route("/", get(redirect_to_language))
         .nest(API_BASE, api)
-        .leptos_routes(&options, generate_route_list(App), {
+        .leptos_routes_with_context(&options, generate_route_list(App), allow_page_scripts, {
             let options = options.clone();
             move || shell(options.clone())
         })
@@ -48,7 +52,9 @@ pub fn build_router(options: LeptosOptions, services: Services) -> Router {
         .layer(CompressionLayer::new());
 
     // A path that is neither a route nor a file renders the app's "not found" page.
-    let not_found = Router::new().fallback(file_and_error_handler::<LeptosOptions, _>(shell)).with_state(options.clone());
+    let not_found = Router::new()
+        .fallback(file_and_error_handler_with_context::<LeptosOptions, _>(allow_page_scripts, shell))
+        .with_state(options.clone());
     let files = ServeDir::new(&site_root)
         .append_index_html_on_directories(false)
         .precompressed_br()
@@ -60,6 +66,7 @@ pub fn build_router(options: LeptosOptions, services: Services) -> Router {
         .merge(spa_routes(ADMIN_MOUNT, &site_root))
         .fallback_service(files)
         .layer(from_fn_with_state(options.hash_files, set_cache_policy))
+        .layer(from_fn(set_headers))
         .layer(from_fn(request_context))
         .with_state(options)
 }
@@ -70,7 +77,12 @@ fn spa_routes(mount: &'static str, site_root: &str) -> Router<LeptosOptions> {
     let directory = format!("{site_root}{mount}");
     let index = ServeFile::new(format!("{directory}/index.html")).precompressed_br().precompressed_gzip();
     let files = ServeDir::new(directory).precompressed_br().precompressed_gzip().fallback(index);
-    let spa = Router::new().fallback_service(files).layer(from_fn(missing_file_is_404));
+    // A build may lack an SPA, and tests do: its pages are then missing too.
+    let policy = spa_policy(&std::fs::read_to_string(format!("{site_root}{mount}/index.html")).unwrap_or_default());
+    let spa = Router::new()
+        .fallback_service(files)
+        .layer(from_fn(missing_file_is_404))
+        .layer(SetResponseHeaderLayer::overriding(CONTENT_SECURITY_POLICY, policy));
     let with_slash = format!("{mount}/");
     let target = with_slash.clone();
     Router::new().route(mount, get(move || async move { Redirect::permanent(&target) })).nest_service(&with_slash, spa)

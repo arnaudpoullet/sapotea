@@ -17,6 +17,7 @@
 - Identifier fields end in `_id`.
 - A request span carries `request_id`, `method`, the matched `route`, and `actor_user_id`. Don't repeat them. Never log the raw URL, because query strings carry tokens.
 - On Cloud Run the request ID is the trace ID from `X-Cloud-Trace-Context`. Validate it, otherwise generate one. Return it as `x-request-id`.
+- Never run work after the response: on Cloud Run the CPU stops with the request. Store it, and let a [scheduled task](#scheduled-work) do it.
 - Spawn tasks with `observe::spawn`, never `tokio::spawn`, so that they keep the span.
 - Log `observe::email_domain(addr)` instead of an address.
 - `ENV=local` logs readable text. Elsewhere, log JSON with `tracing-stackdriver`. Log panics with a backtrace before aborting.
@@ -61,8 +62,20 @@
 - Translate with `rust_i18n` from `server/locales/{fr,en}.json`, with French as the fallback. This is separate from the front-end translations.
 - Pass the recipient's stored `Locale` to every send function. Never infer it from the request URL.
 - Build links from `BASE_URL`. Use plain-text bodies by default.
-- Send through `observe::spawn` when the response should not wait.
+- Queue every email with `outbox::queue`. It stores the email in Postgres before the response, and the `send-emails` task sends it and retries until it expires. In development, a loop replaces Cloud Scheduler. An email can, rarely, be sent twice.
+- A handler that must not reveal whether an account exists calls `outbox::queue_decoy` when it sends nothing, so that both answers take the same time.
+- Never log what a mail server answers, because it can quote the address.
 - Missing SMTP configuration must be logged at startup, not ignored silently.
+
+## Security headers
+
+- `security.rs` adds them to every response, with a Content Security Policy that blocks inline scripts. Leptos's scripts carry a nonce, and the script Trunk writes into each SPA is allowed by its hash.
+- Never write an inline script or an `onclick` attribute. To load anything from another site, add that site to the policy.
+- A policy mistake fails no server test. Open the page in a browser and read its console.
+
+## Shutdown
+
+On SIGTERM the server finishes current requests, within the 10 seconds that Cloud Run allows.
 
 ## Static files
 
@@ -73,4 +86,9 @@
 
 ## Scheduled work
 
-Use Cloud Scheduler calling an internal endpoint that verifies the Google OIDC token: signature, issuer, audience, expiry, and service-account email. Each task has its own error boundary and is idempotent. It selects everything unprocessed, not "the last 15 minutes", so that a missed run heals on the next one.
+Cloud Scheduler calls the routes of `handlers/tasks.rs`, one job per task.
+
+- `require_scheduler` guards them all. It verifies Google's OIDC token: signature, issuer, expiry, the audience (`BASE_URL`), and the service account (`SCHEDULER_SERVICE_ACCOUNT`).
+- To add a task, add a route there, then a Cloud Scheduler job in Terraform.
+- A task selects everything unprocessed, not "the last 15 minutes", so that a missed run heals on the next one. It must be safe to run twice, even at once.
+- A task stops before its request times out, and leaves the rest to the next run.

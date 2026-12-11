@@ -37,6 +37,10 @@ pub const ADMIN_BASE: &str = "/admin";
 /// The signed-in user, if allowed into the group it is nested in.
 pub const PATH_ME: &str = "/me";
 
+/// Called by Cloud Scheduler
+pub const TASKS_BASE: &str = "/tasks";
+pub const PATH_SEND_EMAILS: &str = "/send-emails";
+
 /// Back-office
 pub const PATH_ACCEPT_INVITATION: &str = "/invitations/{invitation_id}/accept";
 /// The paths below it are nested in it.
@@ -64,6 +68,7 @@ pub const ABS_FORGOT_PASSWORD: &str = concatcp!(API_BASE, AUTH_BASE, PATH_FORGOT
 pub const ABS_RESET_PASSWORD: &str = concatcp!(API_BASE, AUTH_BASE, PATH_RESET_PASSWORD);
 pub const ABS_BACKOFFICE_ME: &str = concatcp!(API_BASE, BACKOFFICE_BASE, PATH_ME);
 pub const ABS_ADMIN_ME: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_ME);
+pub const ABS_SEND_EMAILS: &str = concatcp!(API_BASE, TASKS_BASE, PATH_SEND_EMAILS);
 pub const ABS_HEALTH: &str = concatcp!(API_BASE, PATH_HEALTH);
 
 /// Where the server mounts each SPA. Must match `public_url` in its Trunk.toml.

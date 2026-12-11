@@ -1,6 +1,7 @@
+use crate::auth::scheduler::Scheduler;
 use crate::auth::social::Social;
-use crate::email::{Email, Mailer};
-use crate::observe;
+use crate::email::Mailer;
+use crate::is_local_env;
 use axum_extra::extract::cookie::Key;
 use sqlx::PgPool;
 use std::env;
@@ -17,6 +18,8 @@ pub struct Services {
     /// Public origin, without a trailing slash.
     pub base_url: Arc<str>,
     pub mailer: Mailer,
+    /// Who may start scheduled tasks. Without it, nobody.
+    pub scheduler: Option<Arc<Scheduler>>,
     pub social: Arc<Social>,
 }
 
@@ -25,22 +28,20 @@ impl Services {
         let cookie_key = hex::decode(required("COOKIE_KEY")).expect("COOKIE_KEY must be hexadecimal");
         let token_secret = required("JWT_SECRET");
         assert!(token_secret.len() >= MIN_TOKEN_SECRET_BYTES, "JWT_SECRET must be at least {MIN_TOKEN_SECRET_BYTES} bytes");
+        let base_url: Arc<str> = required("BASE_URL").trim_end_matches('/').into();
+        let scheduler = Scheduler::from_env(&base_url).map(Arc::new);
+        if scheduler.is_none() && !is_local_env() {
+            tracing::error!(action = "scheduler.configure", "SCHEDULER_SERVICE_ACCOUNT is not set: no email will be sent");
+        }
         Self {
             pool,
             cookie_key: Key::try_from(cookie_key.as_slice()).expect("COOKIE_KEY must be at least 64 bytes"),
             token_secret: token_secret.into_bytes().into(),
-            base_url: required("BASE_URL").trim_end_matches('/').into(),
+            base_url,
             mailer: Mailer::from_env(),
+            scheduler,
             social: Arc::new(Social::from_env()),
         }
-    }
-}
-
-impl Services {
-    /// Lets a handler answer without waiting for the email.
-    pub fn send_in_background(&self, email: Email) {
-        let mailer = self.mailer.clone();
-        observe::spawn(async move { mailer.send(email).await });
     }
 }
 

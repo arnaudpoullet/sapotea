@@ -9,6 +9,7 @@ use leptos::prelude::LeptosOptions;
 use serde::Serialize;
 use server::db::MIGRATOR;
 use server::email::{Email, Mailer};
+use server::outbox::deliver_due;
 use server::router::build_router;
 use server::services::Services;
 use sqlx::postgres::PgPoolOptions;
@@ -16,7 +17,6 @@ use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -31,6 +31,7 @@ pub fn services(pool: PgPool) -> Services {
         token_secret: b"a secret of at least thirty-two bytes".as_slice().into(),
         base_url: "http://localhost:3000".into(),
         mailer: Mailer::Memory(Arc::default()),
+        scheduler: None,
         social: Arc::default(),
     }
 }
@@ -129,19 +130,15 @@ impl TestApp {
         }
     }
 
-    pub fn email_count(&self) -> usize {
+    pub async fn email_count(&self) -> usize {
+        deliver_due(&self.services).await.unwrap();
         self.emails().lock().unwrap().len()
     }
 
-    /// Emails are sent in the background, so wait for the next one and take it.
+    /// Does the work of the scheduled task, and takes the last email.
     pub async fn next_email(&self) -> Email {
-        for _ in 0..200 {
-            if let Some(email) = self.emails().lock().unwrap().pop() {
-                return email;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("no email was sent");
+        deliver_due(&self.services).await.unwrap();
+        self.emails().lock().unwrap().pop().expect("no email was sent")
     }
 }
 

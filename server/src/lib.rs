@@ -4,8 +4,10 @@ pub mod email;
 pub mod error;
 pub mod handlers;
 pub mod observe;
+pub mod outbox;
 pub mod ratelimit;
 pub mod router;
+pub mod security;
 pub mod services;
 
 rust_i18n::i18n!("locales", fallback = "fr");
