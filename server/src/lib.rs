@@ -1,6 +1,14 @@
+pub mod auth;
+pub mod db;
+pub mod email;
+pub mod error;
 pub mod handlers;
 pub mod observe;
+pub mod ratelimit;
 pub mod router;
+pub mod services;
+
+rust_i18n::i18n!("locales", fallback = "fr");
 
 const LOCAL_ENV: &str = "local";
 

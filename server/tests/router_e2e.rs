@@ -1,28 +1,22 @@
+mod test_utils;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use axum::response::Response;
 use common::model::health::{HealthResponse, HealthStatus};
 use common::routes::ABS_HEALTH;
-use http_body_util::BodyExt;
 use leptos::prelude::LeptosOptions;
 use server::router::build_router;
+use test_utils::{options, services_without_database, text};
 use tower::ServiceExt;
 
-/// Built files do not exist in tests, so the site root is the source assets directory.
-const SITE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../public");
-
 async fn get_with_language(path: &str, language: &str) -> Response {
-    let options = LeptosOptions::builder().output_name("sapotea").site_root(SITE_ROOT).build();
     let request = Request::get(path).header(header::ACCEPT_LANGUAGE, language).body(Body::empty()).unwrap();
-    build_router(options).oneshot(request).await.unwrap()
+    build_router(options(), services_without_database()).oneshot(request).await.unwrap()
 }
 
 async fn get(path: &str) -> Response {
     get_with_language(path, "fr").await
-}
-
-async fn text(response: Response) -> String {
-    String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
 }
 
 // Multi-threaded like production: a client-only leptos feature leaking into the
@@ -101,9 +95,8 @@ async fn spa_mounts_redirect_into_their_install_scope() {
 #[tokio::test(flavor = "multi_thread")]
 async fn pages_are_compressed_for_every_browser() {
     for encoding in ["zstd", "gzip"] {
-        let options = LeptosOptions::builder().output_name("sapotea").site_root(SITE_ROOT).build();
         let request = Request::get("/fr").header(header::ACCEPT_ENCODING, encoding).body(Body::empty()).unwrap();
-        let response = build_router(options).oneshot(request).await.unwrap();
+        let response = build_router(options(), services_without_database()).oneshot(request).await.unwrap();
         assert_eq!(response.headers()[header::CONTENT_ENCODING], encoding);
     }
 }
@@ -118,7 +111,7 @@ async fn precompressed_files_are_served() {
     }
     let options = LeptosOptions::builder().output_name("sapotea").site_root(site_root.to_str().unwrap()).build();
     let request = Request::get("/backoffice/x-1a2b3c4d5e6f7a8b.js").header(header::ACCEPT_ENCODING, "br").body(Body::empty()).unwrap();
-    let response = build_router(options).oneshot(request).await.unwrap();
+    let response = build_router(options, services_without_database()).oneshot(request).await.unwrap();
     assert_eq!(response.headers()[header::CONTENT_ENCODING], "br");
     assert_eq!(response.headers()[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
     std::fs::remove_dir_all(site_root).unwrap();

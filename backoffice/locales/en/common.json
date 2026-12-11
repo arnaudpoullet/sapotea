@@ -1,7 +1,15 @@
 {
   "title": "Back office",
   "not_found": "This page does not exist.",
-  "api_checking": "Connecting to the server…",
-  "api_ok": "Server reachable",
-  "api_error": "Server unreachable"
+  "email": "Email address",
+  "password": "Password",
+  "login": "Log in",
+  "logout": "Log out",
+  "forgot": "Forgot your password?",
+  "invalid_credentials": "The email address or password is incorrect.",
+  "email_unconfirmed": "Confirm your email address first.",
+  "account_suspended": "This account is suspended.",
+  "too_many_requests": "Too many attempts. Try again later.",
+  "internal": "Something went wrong. Try again.",
+  "no_organisation": "You do not belong to any organisation."
 }

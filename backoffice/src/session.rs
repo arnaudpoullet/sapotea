@@ -1,0 +1,144 @@
+//! Shows the app to a signed-in user, and the login form to anyone else. The API makes the
+//! same checks on every request: this only decides what to display.
+
+use crate::i18n::{Locale, t, td_string, use_i18n};
+use common::client;
+use common::model::auth::{AuthUser, LoginRequest};
+use common::model::error::ErrorCode;
+use common::routes::{ABS_BACKOFFICE_ME, ABS_LOGIN, ABS_LOGOUT, PAGE_FORGOT_EN, PAGE_FORGOT_FR};
+use leptos::ev::SubmitEvent;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+
+const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
+const INPUT: &str = "rounded border border-ink/30 bg-white p-2";
+
+#[derive(Debug, Clone, PartialEq)]
+enum Session {
+    Loading,
+    SignedOut,
+    Denied,
+    Failed,
+    SignedIn(AuthUser),
+}
+
+async fn load() -> Session {
+    match client::get(ABS_BACKOFFICE_ME).await {
+        Ok(user) => Session::SignedIn(user),
+        Err(ErrorCode::Unauthorized) => Session::SignedOut,
+        Err(ErrorCode::Forbidden) => Session::Denied,
+        Err(_) => Session::Failed,
+    }
+}
+
+fn reload(session: RwSignal<Session>) {
+    spawn_local(async move { session.set(load().await) });
+}
+
+#[component]
+pub fn Gate(children: ChildrenFn) -> impl IntoView {
+    let session = RwSignal::new(Session::Loading);
+    Effect::new(move |_| reload(session));
+    move || match session.get() {
+        Session::Loading => ().into_any(),
+        Session::SignedOut => view! { <Login session/> }.into_any(),
+        Session::Denied => view! { <Denied session/> }.into_any(),
+        Session::Failed => {
+            let i18n = use_i18n();
+            view! { <p>{t!(i18n, common.internal)}</p> }
+        }
+        .into_any(),
+        Session::SignedIn(user) => view! {
+            <p class="flex gap-4">
+                <span class="grow">{user.first_name} " " {user.last_name}</span>
+                <Logout session/>
+            </p>
+            {children()}
+        }
+        .into_any(),
+    }
+}
+
+#[component]
+fn Denied(session: RwSignal<Session>) -> impl IntoView {
+    let i18n = use_i18n();
+    view! {
+        <p>{t!(i18n, common.no_organisation)}</p>
+        <Logout session/>
+    }
+}
+
+#[component]
+fn Logout(session: RwSignal<Session>) -> impl IntoView {
+    let i18n = use_i18n();
+    let log_out = move |_| {
+        spawn_local(async move {
+            if client::post_empty(ABS_LOGOUT, &()).await.is_ok() {
+                session.set(Session::SignedOut);
+            }
+        });
+    };
+    view! { <button on:click=log_out>{t!(i18n, common.logout)}</button> }
+}
+
+#[component]
+fn Login(session: RwSignal<Session>) -> impl IntoView {
+    let i18n = use_i18n();
+    let (email, password) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
+    let (pending, error) = (RwSignal::new(false), RwSignal::new(None::<ErrorCode>));
+    let submit = move |event: SubmitEvent| {
+        event.prevent_default();
+        if pending.get_untracked() {
+            return;
+        }
+        pending.set(true);
+        error.set(None);
+        let request = LoginRequest {
+            email: email.get_untracked(),
+            password: password.get_untracked(),
+        };
+        spawn_local(async move {
+            match client::post::<AuthUser>(ABS_LOGIN, &request).await {
+                Ok(user) => {
+                    i18n.set_locale(match user.locale {
+                        common::model::enums::Locale::Fr => Locale::fr,
+                        common::model::enums::Locale::En => Locale::en,
+                    });
+                    session.set(load().await);
+                }
+                Err(code) => {
+                    error.set(Some(code));
+                    pending.set(false);
+                }
+            }
+        });
+    };
+    view! {
+        <form method="post" class="mx-auto flex max-w-sm flex-col gap-4" on:submit=submit>
+            <label class="flex flex-col gap-1">
+                {t!(i18n, common.email)}
+                <input class=INPUT type="email" autocomplete="username" required bind:value=email/>
+            </label>
+            <label class="flex flex-col gap-1">
+                {t!(i18n, common.password)}
+                <input class=INPUT type="password" autocomplete="current-password" required bind:value=password/>
+            </label>
+            <p role="alert">{move || error.get().map(|code| error_text(i18n.get_locale(), code))}</p>
+            <button class=BUTTON disabled=move || pending.get()>{t!(i18n, common.login)}</button>
+            <a class="text-brand underline" rel="external" href={move || match i18n.get_locale() {
+                    Locale::fr => PAGE_FORGOT_FR,
+                    Locale::en => PAGE_FORGOT_EN,
+                }}>{t!(i18n, common.forgot)}</a>
+        </form>
+    }
+}
+
+fn error_text(locale: Locale, code: ErrorCode) -> String {
+    match code {
+        ErrorCode::InvalidCredentials => td_string!(locale, common.invalid_credentials).to_string(),
+        ErrorCode::EmailUnconfirmed => td_string!(locale, common.email_unconfirmed).to_string(),
+        ErrorCode::AccountSuspended => td_string!(locale, common.account_suspended).to_string(),
+        ErrorCode::TooManyRequests => td_string!(locale, common.too_many_requests).to_string(),
+        _ => td_string!(locale, common.internal).to_string(),
+    }
+}

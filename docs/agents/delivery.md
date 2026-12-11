@@ -49,7 +49,7 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 |---|---|
 | `DATABASE_URL` | Postgres connection |
 | `COOKIE_KEY` | Session cookie key: hex, at least 64 bytes |
-| `JWT_SECRET` | Signs email tokens |
+| `JWT_SECRET` | Signs email tokens and hashes rate-limit keys. At least 32 bytes |
 | `BASE_URL` | Public origin, no trailing slash. Needed at build time and runtime |
 | `SES_SMTP_HOST`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_FROM_EMAIL` | Email |
 | `ASSETS_BUCKET` | Image bucket, unless `ENV=local` |

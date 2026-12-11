@@ -1,15 +1,18 @@
+use crate::auth::middleware::load_session;
+use crate::handlers::auth::{admin_routes, auth_routes, backoffice_routes};
 use crate::handlers::health::health_routes;
 use crate::handlers::landing::redirect_to_language;
 use crate::observe::request_context;
+use crate::services::Services;
 use app::{App, shell};
-use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
-use common::routes::{ADMIN_MOUNT, API_BASE, BACKOFFICE_MOUNT};
+use axum::{Extension, Router};
+use common::routes::{ADMIN_BASE, ADMIN_MOUNT, API_BASE, AUTH_BASE, BACKOFFICE_BASE, BACKOFFICE_MOUNT};
 use leptos::prelude::LeptosOptions;
 use leptos_axum::{LeptosRoutes, file_and_error_handler, generate_route_list};
 use tower_http::compression::CompressionLayer;
@@ -21,10 +24,15 @@ const PKG_PREFIX: &str = "/pkg/";
 // Trunk puts 16 hex digits in file names. Half of that cannot appear by accident.
 const MIN_HASH_LENGTH: usize = 8;
 
-pub fn build_router(options: LeptosOptions) -> Router {
+pub fn build_router(options: LeptosOptions, services: Services) -> Router {
     let site_root = options.site_root.to_string();
 
-    let api = Router::new().merge(health_routes()).fallback(|| async { StatusCode::NOT_FOUND });
+    let api = Router::new()
+        .merge(health_routes())
+        .nest(AUTH_BASE, auth_routes())
+        .nest(BACKOFFICE_BASE, backoffice_routes())
+        .nest(ADMIN_BASE, admin_routes())
+        .fallback(|| async { StatusCode::NOT_FOUND });
 
     let dynamic = Router::new()
         .route("/", get(redirect_to_language))
@@ -33,6 +41,8 @@ pub fn build_router(options: LeptosOptions) -> Router {
             let options = options.clone();
             move || shell(options.clone())
         })
+        .layer(Extension(services.clone()))
+        .layer(from_fn_with_state(services, load_session))
         .layer(CompressionLayer::new());
 
     // A path that is neither a route nor a file renders the app's "not found" page.

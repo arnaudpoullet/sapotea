@@ -19,7 +19,7 @@
 ## SPAs
 
 - The SPA is public static files and holds no secrets. The API authorizes every request.
-- On mount, fetch the auth-gate endpoint (`/api/backoffice/me` or `/api/admin/me`). On failure, redirect to the front-office login with `next`.
+- On mount, fetch the auth-gate endpoint (`/api/backoffice/me` or `/api/admin/me`). When signed out, show the SPA's own login form in place (`session.rs`), which keeps the URL.
 - Put all HTTP calls in `api.rs`, using `gloo_net`, the `ABS_*` constants, and `common` types. Surface errors to the user. Don't swallow them into `None`.
 - Use `leptos_router` so that links, back and forward, and deep links work.
 - Keep state in one `Copy` `Store` of `RwSignal`s, provided through context.
@@ -55,11 +55,13 @@ The front-office and the back-office can be installed. The admin cannot.
 - **Keep install scopes separate.** If one app's scope contains another's, browsers may refuse to install the inner one. This is why the front-office has one manifest per language rather than a scope of `/`.
 - **Service workers cache only the offline page.** Hashed files already have an immutable HTTP cache. Caching pages or code would serve old versions after a deployment, and caching API data could expose private data.
 - Bump the cache version in `sw.js` when `offline.html` changes.
-- Leaving an app's scope shows browser controls. The back-office therefore needs its own login page within `/backoffice/` before auth is built. That overrides the login redirect described under SPAs.
+- Leaving an app's scope shows browser controls. The back-office therefore has its own login form.
 - Add push notifications only when a feature needs them. On iOS they work only in installed apps.
 - The icons are placeholders.
 
 ## Run locally
+
+Copy `.env.example` to `.env` and fill in its two secrets. Start Postgres with `./scripts/db.sh dev`. Local servers migrate it and write emails to the log.
 
 Set `LEPTOS_TAILWIND_VERSION=v4.3.5`, then run these in separate terminals:
 

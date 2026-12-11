@@ -29,7 +29,7 @@ fn request_id(headers: &HeaderMap) -> String {
 pub async fn request_context(request: Request, next: Next) -> Response {
     let request_id = request_id(request.headers());
     let route = request.extensions().get::<MatchedPath>().map_or(UNMATCHED_ROUTE, MatchedPath::as_str);
-    let span = tracing::info_span!("request", %request_id, method = %request.method(), route);
+    let span = tracing::info_span!("request", %request_id, method = %request.method(), route, actor_user_id = tracing::field::Empty);
     let start = Instant::now();
     let mut response = next.run(request).instrument(span.clone()).await;
     if let Ok(value) = HeaderValue::from_str(&request_id) {
@@ -44,6 +44,21 @@ pub async fn request_context(request: Request, next: Next) -> Response {
         tracing::info!(status, duration_ms, "request");
     }
     response
+}
+
+/// Adds the signed-in user to every later log line of the request.
+pub fn record_actor(user_id: Uuid) {
+    tracing::Span::current().record("actor_user_id", tracing::field::display(user_id));
+}
+
+/// Runs a task in the background, keeping the request's log fields.
+pub fn spawn(task: impl Future<Output = ()> + Send + 'static) {
+    tokio::spawn(task.in_current_span());
+}
+
+/// The part of an email address that is safe to log.
+pub fn email_domain(address: &str) -> &str {
+    address.rsplit_once('@').map_or("invalid", |(_, domain)| domain)
 }
 
 #[cfg(test)]

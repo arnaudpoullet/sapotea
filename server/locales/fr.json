@@ -1,0 +1,15 @@
+{
+  "_version": 1,
+  "confirmation": {
+    "subject": "Confirmez votre adresse e-mail",
+    "body": "Bonjour %{name},\n\nPour activer votre compte Sapotea, confirmez votre adresse e-mail :\n\n%{link}\n\nCe lien est valable 24 heures. Si vous n'avez pas créé de compte, ignorez cet e-mail."
+  },
+  "already_registered": {
+    "subject": "Vous avez déjà un compte Sapotea",
+    "body": "Bonjour %{name},\n\nQuelqu'un a essayé de créer un compte avec votre adresse e-mail, mais vous en avez déjà un.\n\nSi c'était vous et que vous avez oublié votre mot de passe, vous pouvez le réinitialiser :\n\n%{link}\n\nSinon, ignorez cet e-mail."
+  },
+  "password_reset": {
+    "subject": "Réinitialisez votre mot de passe",
+    "body": "Bonjour %{name},\n\nPour choisir un nouveau mot de passe :\n\n%{link}\n\nCe lien est valable 15 minutes. Si vous n'avez rien demandé, ignorez cet e-mail."
+  }
+}

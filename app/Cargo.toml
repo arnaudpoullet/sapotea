@@ -8,7 +8,8 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-common = { workspace = true }
+common = { workspace = true, features = ["wasm"] }
+http = { workspace = true, optional = true }
 const_format = { workspace = true }
 leptos = { workspace = true }
 leptos_meta = { workspace = true }
@@ -21,5 +22,5 @@ console_error_panic_hook = { workspace = true, optional = true }
 leptos_i18n_build = { workspace = true }
 
 [features]
-hydrate = ["leptos/hydrate", "leptos_i18n/hydrate", "common/wasm", "dep:wasm-bindgen", "dep:console_error_panic_hook"]
-ssr = ["leptos/ssr", "leptos_meta/ssr", "leptos_router/ssr", "leptos_i18n/axum", "common/server"]
+hydrate = ["leptos/hydrate", "leptos_i18n/hydrate", "dep:wasm-bindgen", "dep:console_error_panic_hook"]
+ssr = ["dep:http", "leptos/ssr", "leptos_meta/ssr", "leptos_router/ssr", "leptos_i18n/axum", "common/server"]

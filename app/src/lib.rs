@@ -1,7 +1,9 @@
+mod auth;
 pub mod paths;
 
 include!(concat!(env!("OUT_DIR"), "/i18n/mod.rs"));
 
+use crate::auth::{AccountMenu, Confirm, ForgotPassword, Login, Register, ResetPassword, provide_user};
 use crate::i18n::{Locale, td, td_string};
 use crate::paths::Page;
 use leptos::prelude::*;
@@ -38,16 +40,27 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
 #[component]
 pub fn App() -> impl IntoView {
     provide_meta_context();
+    provide_user();
     view! {
         <Router>
             <Routes fallback=NotFound>
                 <ParentRoute path=StaticSegment(paths::FR) view=|| view! { <LocaleLayout locale=Locale::fr/> }>
                     <Route path=StaticSegment("") view=Home/>
                     <Route path=StaticSegment(paths::ABOUT_FR) view=About/>
+                    <Route path=StaticSegment(paths::LOGIN_FR) view=Login/>
+                    <Route path=StaticSegment(paths::REGISTER_FR) view=Register/>
+                    <Route path=StaticSegment(paths::CONFIRM_FR) view=Confirm/>
+                    <Route path=StaticSegment(paths::FORGOT_FR) view=ForgotPassword/>
+                    <Route path=StaticSegment(paths::RESET_FR) view=ResetPassword/>
                 </ParentRoute>
                 <ParentRoute path=StaticSegment(paths::EN) view=|| view! { <LocaleLayout locale=Locale::en/> }>
                     <Route path=StaticSegment("") view=Home/>
                     <Route path=StaticSegment(paths::ABOUT_EN) view=About/>
+                    <Route path=StaticSegment(paths::LOGIN_EN) view=Login/>
+                    <Route path=StaticSegment(paths::REGISTER_EN) view=Register/>
+                    <Route path=StaticSegment(paths::CONFIRM_EN) view=Confirm/>
+                    <Route path=StaticSegment(paths::FORGOT_EN) view=ForgotPassword/>
+                    <Route path=StaticSegment(paths::RESET_EN) view=ResetPassword/>
                 </ParentRoute>
             </Routes>
         </Router>
@@ -72,6 +85,7 @@ fn LocaleLayout(locale: Locale) -> impl IntoView {
                 <A href=Page::Home.path(locale) exact=true>{td!(locale, common.home)}</A>
                 <A href=Page::About.path(locale)>{td!(locale, common.about)}</A>
             </nav>
+            <AccountMenu/>
             <a href=move || paths::translate(&pathname.get(), locale, other) hreflang=other_code lang=other_code>
                 {other_name}
             </a>

@@ -8,7 +8,10 @@ publish.workspace = true
 serde = { workspace = true }
 strum = { workspace = true }
 const_format = { workspace = true }
+uuid = { workspace = true }
+gloo-net = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
 
 [features]
-server = []
-wasm = []
+server = ["dep:sqlx"]
+wasm = ["dep:gloo-net"]

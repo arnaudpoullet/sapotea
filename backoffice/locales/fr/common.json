@@ -1,7 +1,15 @@
 {
   "title": "Back-office",
   "not_found": "Cette page n'existe pas.",
-  "api_checking": "Connexion au serveur…",
-  "api_ok": "Serveur joignable",
-  "api_error": "Serveur injoignable"
+  "email": "Adresse e-mail",
+  "password": "Mot de passe",
+  "login": "Se connecter",
+  "logout": "Se déconnecter",
+  "forgot": "Mot de passe oublié ?",
+  "invalid_credentials": "L'adresse e-mail ou le mot de passe est incorrect.",
+  "email_unconfirmed": "Confirmez d'abord votre adresse e-mail.",
+  "account_suspended": "Ce compte est suspendu.",
+  "too_many_requests": "Trop de tentatives. Réessayez plus tard.",
+  "internal": "Une erreur est survenue. Réessayez.",
+  "no_organisation": "Vous ne faites partie d'aucune organisation."
 }

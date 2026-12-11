@@ -1,6 +1,8 @@
 use backtrace::Backtrace;
+use common::dal::users;
 use leptos::prelude::get_configuration;
-use server::{is_local_env, router};
+use server::services::{Services, required};
+use server::{db, is_local_env, router};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::prelude::*;
 
@@ -25,9 +27,28 @@ async fn main() {
     dotenvy::dotenv().ok();
     setup_logging();
 
+    let pool = db::connect(&required("DATABASE_URL")).await.expect("failed to connect to the database");
+    if is_local_env() {
+        // Elsewhere, the deployment migrates before it releases.
+        db::MIGRATOR.run(&pool).await.expect("failed to migrate the database");
+    }
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {}
+        ["make-admin", email] => {
+            let found = users::make_admin(&pool, email).await.expect("failed to update the user");
+            println!("{}", if found { "done" } else { "no confirmed account has this email" });
+            std::process::exit(if found { 0 } else { 1 });
+        }
+        _ => {
+            eprintln!("usage: server [make-admin <email>]");
+            std::process::exit(2);
+        }
+    }
+
     let options = get_configuration(None).expect("failed to read the leptos configuration").leptos_options;
     let address = options.site_addr;
     let listener = tokio::net::TcpListener::bind(address).await.expect("failed to bind the listen address");
     tracing::info!("listening on {address}");
-    axum::serve(listener, router::build_router(options)).await.expect("server error");
+    axum::serve(listener, router::build_router(options, Services::from_env(pool))).await.expect("server error");
 }

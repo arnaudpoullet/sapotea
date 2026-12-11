@@ -11,7 +11,7 @@ cargo clippy -p app --features ssr --all-targets -- -D warnings
 cargo clippy -p app --features hydrate --target wasm32-unknown-unknown -- -D warnings
 cargo clippy -p server --all-targets -- -D warnings
 cargo clippy -p backoffice -p admin --target wasm32-unknown-unknown -- -D warnings
-./scripts/test-db.sh
+./scripts/db.sh test
 SQLX_OFFLINE=true cargo nextest run --workspace
 SQLX_OFFLINE=true cargo test --doc --workspace
 ```
@@ -23,7 +23,7 @@ SQLX_OFFLINE=true cargo test --doc --workspace
 
 ## Test database
 
-`scripts/test-db.sh` starts a throwaway Postgres on `localhost:5499` with durability off and data in RAM. Never point it at real data. `TEST_DATABASE_URL` overrides the address and must allow `CREATE DATABASE`.
+`scripts/db.sh test` starts a throwaway Postgres on `localhost:5498` with durability off and data in RAM. Never point it at real data. `TEST_DATABASE_URL` overrides the address and must allow `CREATE DATABASE`.
 
 ## Layers
 
@@ -34,7 +34,7 @@ SQLX_OFFLINE=true cargo test --doc --workspace
 
 - End-to-end tests build the real `Router` and call it with `tower::ServiceExt::oneshot`. No server runs.
 - Each test creates its own database, runs the migrations, and drops it.
-- `server/tests/test_utils/` holds the shared helpers, including `seed_user`, which returns a ready session cookie built by production code.
+- `server/tests/test_utils/` holds the shared helpers: `TestApp` is the server with its own database. Start the test Postgres with `./scripts/db.sh test`.
 - Never call an external service from a test.
 - Hash passwords with cheap parameters in tests.
 

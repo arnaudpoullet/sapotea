@@ -1,8 +1,9 @@
-mod api;
+mod session;
 
 include!(concat!(env!("OUT_DIR"), "/i18n/mod.rs"));
 
 use crate::i18n::{I18nContextProvider, Locale, t, use_i18n};
+use crate::session::Gate;
 use common::routes::BACKOFFICE_MOUNT;
 use leptos::prelude::*;
 use leptos_router::components::{Route, Router, Routes};
@@ -20,9 +21,9 @@ fn App() -> impl IntoView {
             <Header/>
             <main class="p-4">
                 <Router base=BACKOFFICE_MOUNT>
-                    <Routes fallback=NotFound>
+                    <Gate><Routes fallback=NotFound>
                         <Route path=path!("/") view=Dashboard/>
-                    </Routes>
+                    </Routes></Gate>
                 </Router>
             </main>
         </I18nContextProvider>
@@ -53,16 +54,7 @@ fn Header() -> impl IntoView {
 #[component]
 fn Dashboard() -> impl IntoView {
     let i18n = use_i18n();
-    let health = LocalResource::new(api::health);
-    view! {
-        <p>
-            {move || match &*health.read() {
-                None => t!(i18n, common.api_checking).into_any(),
-                Some(Ok(_)) => t!(i18n, common.api_ok).into_any(),
-                Some(Err(_)) => t!(i18n, common.api_error).into_any(),
-            }}
-        </p>
-    }
+    view! { <h1 class="text-3xl">{t!(i18n, common.title)}</h1> }
 }
 
 #[component]

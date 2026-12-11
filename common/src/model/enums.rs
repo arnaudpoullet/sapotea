@@ -4,6 +4,7 @@ use strum::{AsRefStr, EnumIter, EnumString};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
 #[serde(rename_all = "lowercase")]
 #[strum(serialize_all = "lowercase")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "TEXT", rename_all = "lowercase"))]
 pub enum Locale {
     #[default]
     Fr,

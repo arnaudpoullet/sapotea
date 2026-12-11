@@ -4,15 +4,15 @@
 
 - Each handler module exports a `*_routes()` function that registers relative `PATH_*` constants.
 - `main.rs` merges them and nests each group once under its base constant.
-- Wrap the whole `ADMIN_BASE` router in `require_admin` and the whole `BACKOFFICE_BASE` router in `require_user`.
-- Inject shared resources as `Extension`s: `PgPool`, the cookie `Key`, and `Arc<Storage>`. The router state is `LeptosOptions`, because `leptos_axum` needs it.
+- Wrap the whole `ADMIN_BASE` router in `require_admin` and the whole `BACKOFFICE_BASE` router in `require_user`. The back-office is for members of an organisation: once organisations exist, it must check membership instead.
+- Inject shared resources as one `Extension<Services>`. The router state is `LeptosOptions`, because `leptos_axum` needs it.
 - A handler extracts, validates, calls the DAL, and maps to a shared response type.
 
 ## Errors and logging
 
 - A failing handler answers through a `fail!("module.handler.operation", error, field = %value)` macro. The macro logs the single event for that failure. Never log the same failure before calling it.
-- Use a `fail_unless!(classifier, ...)` variant when some errors are the client's fault.
-- The client receives a generic 500 body. Never expose database details.
+- **Technical errors never leave the API.** A response carries only an `ErrorCode` from `common`, and the cause goes to the log. The front-ends translate the code into a message for the user. `x-request-id` links a response to its log lines.
+- Read bodies with `JsonBody`, never Axum's `Json`, whose rejection exposes parser messages.
 - Every `error!` and `warn!` names a stable `action`. Background retries add `attempt`, `retryable`, or `outcome`.
 - Identifier fields end in `_id`.
 - A request span carries `request_id`, `method`, the matched `route`, and `actor_user_id`. Don't repeat them. Never log the raw URL, because query strings carry tokens.
@@ -25,15 +25,19 @@
 ## Auth and sessions
 
 - Hash passwords with Argon2id and a fresh salt per user.
-- The session is a `PrivateCookieJar` cookie holding the shared `Claims` struct. Set `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
+- The session is a `PrivateCookieJar` cookie holding `session::Claims`. Set `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
 - `SameSite=Lax`, not `Strict`: `Strict` withholds the cookie when the user arrives from an email link. Because `Lax` sends cookies on cross-site GETs, a GET must never change state on the strength of the session.
 - `COOKIE_KEY` is hex and at least 64 bytes.
 - Keep permissions that can be revoked out of the cookie. Check them in the database on each request.
-- Middleware answers 401 when the session is missing and 403 when it is insufficient. It injects `Extension(Claims)`.
-- Email confirmation uses a 15-minute JWT. Login is refused with a distinct `code` until the account is confirmed.
-- Password reset uses a 15-minute JWT with `purpose` and `iat` claims. Reject it if `password_changed_at` is later than `iat`, which makes it effectively single-use.
+- Middleware answers 401 when the session is missing and 403 when it is insufficient. `load_session` runs first and adds `Extension<AuthUser>`.
+- Sessions last 7 days and are renewed with use.
+- `users.auth_version` is in every session and emailed link. Incrementing it revokes them all, so a password reset increments it. Suspension is checked separately.
+- A confirmation link lasts 24 hours, and a reset link 15 minutes. A link only acts on a click, because mail scanners open every link.
+- Login is refused with a distinct code until the account is confirmed, but only to someone who knows the password.
 - Every token has a `purpose`, checked on use, so that tokens are not interchangeable.
-- The reset-request endpoint always returns 200, to prevent email enumeration.
+- Registration, resending, and reset requests always return 202, to prevent email enumeration. Login and emails are rate-limited (`ratelimit.rs`).
+- The first admin is set with `server make-admin <email>`, once the account is confirmed.
+- Organisations (next): only an admin creates one, by inviting its owner. Members are owners or members. Google and Facebook sign-in follow. No Apple sign-in.
 - Accept a `next` redirect only if it is a local path.
 
 ## Email

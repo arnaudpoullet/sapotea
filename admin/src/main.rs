@@ -1,5 +1,6 @@
-mod api;
+mod session;
 
+use crate::session::Gate;
 use common::routes::ADMIN_MOUNT;
 use leptos::prelude::*;
 use leptos_router::components::{Route, Router, Routes};
@@ -16,9 +17,9 @@ fn App() -> impl IntoView {
         <header class="p-4 font-bold text-brand">"Sapotea - Admin"</header>
         <main class="p-4">
             <Router base=ADMIN_MOUNT>
-                <Routes fallback=|| "This page does not exist.">
+                <Gate><Routes fallback=|| "This page does not exist.">
                     <Route path=path!("/") view=Dashboard/>
-                </Routes>
+                </Routes></Gate>
             </Router>
         </main>
     }
@@ -26,11 +27,5 @@ fn App() -> impl IntoView {
 
 #[component]
 fn Dashboard() -> impl IntoView {
-    let health = LocalResource::new(api::health);
-    let status = move || match &*health.read() {
-        None => "Connecting to the server…",
-        Some(Ok(_)) => "Server reachable",
-        Some(Err(_)) => "Server unreachable",
-    };
-    view! { <p>{status}</p> }
+    view! { <h1 class="text-3xl">"Admin"</h1> }
 }
