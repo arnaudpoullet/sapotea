@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET admin = true WHERE lower(email) = lower($1) AND confirmed_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35ac83498ad9020c79b67323e02fdd05d16c1453ab3ef6d084968bb26e185fcc"
+}

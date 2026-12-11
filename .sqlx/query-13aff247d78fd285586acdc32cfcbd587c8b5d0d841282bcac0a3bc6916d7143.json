@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT role AS \"role: OrganisationRole\" FROM memberships WHERE organisation_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "role: OrganisationRole",
+        "type_info": {
+          "Custom": {
+            "name": "organisation_role",
+            "kind": {
+              "Enum": [
+                "owner",
+                "member"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "role"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "13aff247d78fd285586acdc32cfcbd587c8b5d0d841282bcac0a3bc6916d7143"
+}

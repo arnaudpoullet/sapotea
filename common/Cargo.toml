@@ -1,0 +1,17 @@
+[package]
+name = "common"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+strum = { workspace = true }
+const_format = { workspace = true }
+uuid = { workspace = true }
+gloo-net = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+
+[features]
+server = ["dep:sqlx", "uuid/v4"]
+wasm = ["dep:gloo-net"]

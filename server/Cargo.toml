@@ -1,0 +1,42 @@
+[package]
+name = "server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+common = { workspace = true, features = ["server"] }
+app = { workspace = true, features = ["ssr"] }
+axum = { workspace = true }
+tokio = { workspace = true }
+axum-extra = { workspace = true }
+sqlx = { workspace = true }
+argon2 = { workspace = true }
+jsonwebtoken = { workspace = true }
+reqwest = { workspace = true }
+strum = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+lettre = { workspace = true }
+rust-i18n = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tracing-stackdriver = { workspace = true }
+dotenvy = { workspace = true }
+backtrace = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+leptos = { workspace = true, features = ["ssr"] }
+leptos_axum = { workspace = true }
+
+[features]
+# Cheap Argon2 parameters, for tests only.
+fast-password-hash = []
+
+[dev-dependencies]
+server = { path = ".", features = ["fast-password-hash"] }
+tower = { workspace = true }
+http-body-util = { workspace = true }

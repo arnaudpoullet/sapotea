@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rate_limits (bucket, key_hash, window_start, hits)\n           VALUES ($1, $2, date_bin(make_interval(secs => $3::int), now(), timestamptz 'epoch'), 1)\n           ON CONFLICT (bucket, key_hash, window_start) DO UPDATE SET hits = rate_limits.hits + 1\n           RETURNING hits",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hits",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rate_limits",
+            "name": "hits"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "39964c53d68597ed95cbef4afbbbf9149af815f09fe895d137e8fa1cf9352c80"
+}

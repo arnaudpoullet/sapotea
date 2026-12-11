@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO invitations (id, organisation_id, email, role) VALUES ($1, $2, $3, $4) ON CONFLICT (organisation_id, lower(email)) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        {
+          "Custom": {
+            "name": "organisation_role",
+            "kind": {
+              "Enum": [
+                "owner",
+                "member"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "83c988f527b58af0ae77f93e8eeecbdb96b0087c78fdcc66fe6daecce32acc37"
+}

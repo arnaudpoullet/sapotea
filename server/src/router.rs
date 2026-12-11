@@ -1,0 +1,128 @@
+use crate::auth::middleware::load_session;
+use crate::handlers::auth::auth_routes;
+use crate::handlers::health::health_routes;
+use crate::handlers::landing::redirect_to_language;
+use crate::handlers::organisations::{admin_routes, backoffice_routes};
+use crate::handlers::social::social_routes;
+use crate::observe::request_context;
+use crate::services::Services;
+use app::{App, shell};
+use axum::extract::{Request, State};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::{HeaderValue, StatusCode};
+use axum::middleware::{Next, from_fn, from_fn_with_state};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::get;
+use axum::{Extension, Router};
+use common::routes::{ADMIN_BASE, ADMIN_MOUNT, API_BASE, AUTH_BASE, BACKOFFICE_BASE, BACKOFFICE_MOUNT};
+use leptos::prelude::LeptosOptions;
+use leptos_axum::{LeptosRoutes, file_and_error_handler, generate_route_list};
+use tower_http::compression::CompressionLayer;
+use tower_http::services::{ServeDir, ServeFile};
+
+const CACHE_FOREVER: HeaderValue = HeaderValue::from_static("public, max-age=31536000, immutable");
+const CACHE_REVALIDATE: HeaderValue = HeaderValue::from_static("no-cache");
+const PKG_PREFIX: &str = "/pkg/";
+// Trunk puts 16 hex digits in file names. Half of that cannot appear by accident.
+const MIN_HASH_LENGTH: usize = 8;
+
+pub fn build_router(options: LeptosOptions, services: Services) -> Router {
+    let site_root = options.site_root.to_string();
+
+    let api = Router::new()
+        .merge(health_routes())
+        .nest(AUTH_BASE, auth_routes().merge(social_routes()))
+        .nest(BACKOFFICE_BASE, backoffice_routes())
+        .nest(ADMIN_BASE, admin_routes())
+        .fallback(|| async { StatusCode::NOT_FOUND });
+
+    let dynamic = Router::new()
+        .route("/", get(redirect_to_language))
+        .nest(API_BASE, api)
+        .leptos_routes(&options, generate_route_list(App), {
+            let options = options.clone();
+            move || shell(options.clone())
+        })
+        .layer(Extension(services.clone()))
+        .layer(from_fn_with_state(services, load_session))
+        .layer(CompressionLayer::new());
+
+    // A path that is neither a route nor a file renders the app's "not found" page.
+    let not_found = Router::new().fallback(file_and_error_handler::<LeptosOptions, _>(shell)).with_state(options.clone());
+    let files = ServeDir::new(&site_root)
+        .append_index_html_on_directories(false)
+        .precompressed_br()
+        .precompressed_gzip()
+        .fallback(not_found);
+
+    dynamic
+        .merge(spa_routes(BACKOFFICE_MOUNT, &site_root))
+        .merge(spa_routes(ADMIN_MOUNT, &site_root))
+        .fallback_service(files)
+        .layer(from_fn_with_state(options.hash_files, set_cache_policy))
+        .layer(from_fn(request_context))
+        .with_state(options)
+}
+
+/// Serves the SPA built into `{site_root}{mount}`. The trailing slash matters: an installed
+/// app's scope is `/backoffice/`, so `/backoffice` must redirect into it.
+fn spa_routes(mount: &'static str, site_root: &str) -> Router<LeptosOptions> {
+    let directory = format!("{site_root}{mount}");
+    let index = ServeFile::new(format!("{directory}/index.html")).precompressed_br().precompressed_gzip();
+    let files = ServeDir::new(directory).precompressed_br().precompressed_gzip().fallback(index);
+    let spa = Router::new().fallback_service(files).layer(from_fn(missing_file_is_404));
+    let with_slash = format!("{mount}/");
+    let target = with_slash.clone();
+    Router::new().route(mount, get(move || async move { Redirect::permanent(&target) })).nest_service(&with_slash, spa)
+}
+
+/// Only pages fall back to the SPA's index. Answering a missing script with HTML would
+/// make the browser fail on it, and could be cached under the script's name.
+async fn missing_file_is_404(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let names_another_file = !path.ends_with(".html") && path.rsplit('/').next().is_some_and(|name| name.contains('.'));
+    let response = next.run(request).await;
+    let is_html = response.headers().get(CONTENT_TYPE).is_some_and(|value| value.as_bytes().starts_with(b"text/html"));
+    if names_another_file && is_html { StatusCode::NOT_FOUND.into_response() } else { response }
+}
+
+async fn set_cache_policy(State(hash_files): State<bool>, request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let immutable = (hash_files && path.starts_with(PKG_PREFIX)) || has_trunk_hash(path);
+    let mut response = next.run(request).await;
+    let policy = if immutable && response.status().is_success() { CACHE_FOREVER } else { CACHE_REVALIDATE };
+    response.headers_mut().entry(CACHE_CONTROL).or_insert(policy);
+    response
+}
+
+/// Matches `/backoffice/backoffice-1a2b3c4d5e6f7a8b_bg.wasm`. Trunk's `snippets/` directory is
+/// excluded, because it is named after the module rather than the content.
+fn has_trunk_hash(path: &str) -> bool {
+    let in_spa = [BACKOFFICE_MOUNT, ADMIN_MOUNT].iter().any(|mount| path.strip_prefix(mount).is_some_and(|rest| rest.starts_with('/')));
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let hash_length = name.rsplit('-').next().unwrap_or_default().bytes().take_while(u8::is_ascii_hexdigit).count();
+    in_spa && !path.contains("/snippets/") && name.contains('-') && hash_length >= MIN_HASH_LENGTH
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_trunk_hash;
+
+    #[test]
+    fn recognises_hashed_spa_files() {
+        assert!(has_trunk_hash("/backoffice/backoffice-1a2b3c4d5e6f7a8b.js"));
+        assert!(has_trunk_hash("/admin/admin-1a2b3c4d5e6f7a8b_bg.wasm"));
+    }
+
+    #[test]
+    fn leaves_unhashed_files_alone() {
+        for path in [
+            "/backoffice/sw.js",
+            "/backoffice/register-sw.js",
+            "/backoffice/snippets/x-1a2b3c4d5e6f7a8b/inline0.js",
+            "/fr/x-1a2b3c4d5e6f7a8b.js",
+        ] {
+            assert!(!has_trunk_hash(path), "{path}");
+        }
+    }
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH invitation AS (\n               DELETE FROM invitations WHERE id = $1 AND lower(email) = lower($3) RETURNING organisation_id, role\n           )\n           INSERT INTO memberships (organisation_id, user_id, role) SELECT organisation_id, $2, role FROM invitation",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e61eee0e0645be197166852d0ede7dbf0ac19922fe7a5cf7bb5159f284a3809e"
+}
