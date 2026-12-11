@@ -4,12 +4,14 @@
 use crate::i18n::{Locale, t, td_string, use_i18n};
 use common::client;
 use common::model::auth::{AuthUser, LoginRequest};
+use common::model::enums::SocialProvider;
 use common::model::error::ErrorCode;
 use common::model::organisation::BackofficeMe;
-use common::routes::{ABS_BACKOFFICE_ME, ABS_LOGIN, ABS_LOGOUT, PAGE_FORGOT_EN, PAGE_FORGOT_FR, PAGE_REGISTER_EN, PAGE_REGISTER_FR};
+use common::routes::{ABS_BACKOFFICE_ME, ABS_LOGIN, ABS_LOGOUT, ABS_SOCIAL_PROVIDERS, PAGE_FORGOT_EN, PAGE_FORGOT_FR, PAGE_REGISTER_EN, PAGE_REGISTER_FR, QUERY_LOGIN_ERROR, abs_social_start};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::hooks::use_query_map;
 
 pub const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
 pub const INPUT: &str = "rounded border border-ink/30 bg-white p-2";
@@ -79,7 +81,7 @@ fn Logout(session: RwSignal<Session>) -> impl IntoView {
 fn Login(session: RwSignal<Session>) -> impl IntoView {
     let i18n = use_i18n();
     let (email, password) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
-    let (pending, error) = (RwSignal::new(false), RwSignal::new(None::<ErrorCode>));
+    let (pending, error) = (RwSignal::new(false), RwSignal::new(social_error()));
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
         if pending.get_untracked() {
@@ -119,6 +121,7 @@ fn Login(session: RwSignal<Session>) -> impl IntoView {
             </label>
             <p role="alert">{move || error.get().map(|code| error_text(i18n.get_locale(), code))}</p>
             <button class=BUTTON disabled=move || pending.get()>{t!(i18n, common.login)}</button>
+            <SocialButtons/>
             <a class="text-brand underline" rel="external" href={move || match i18n.get_locale() {
                     Locale::fr => PAGE_FORGOT_FR,
                     Locale::en => PAGE_FORGOT_EN,
@@ -131,6 +134,35 @@ fn Login(session: RwSignal<Session>) -> impl IntoView {
     }
 }
 
+/// Why the social login that led back here failed.
+fn social_error() -> Option<ErrorCode> {
+    use_query_map().with_untracked(|query| query.get(QUERY_LOGIN_ERROR))?.parse().ok()
+}
+
+/// One link per provider the server has credentials for.
+#[component]
+fn SocialButtons() -> impl IntoView {
+    let i18n = use_i18n();
+    let providers = RwSignal::new(Vec::<SocialProvider>::new());
+    Effect::new(move |_| {
+        spawn_local(async move {
+            // Without the list, the user can still use a password.
+            if let Ok(available) = client::get(ABS_SOCIAL_PROVIDERS).await {
+                providers.try_set(available);
+            }
+        });
+    });
+    let button = move |provider: SocialProvider| {
+        let here = window().location().pathname().unwrap_or_default();
+        view! {
+            <a class="rounded border border-ink/30 px-4 py-2 text-center" rel="external" href={move || abs_social_start(provider, &here, stored_locale(i18n.get_locale()))}>
+                {move || format!("{} {}", td_string!(i18n.get_locale(), common.continue_with), provider.name())}
+            </a>
+        }
+    };
+    move || providers.get().into_iter().map(button).collect_view()
+}
+
 pub fn error_text(locale: Locale, code: ErrorCode) -> String {
     match code {
         ErrorCode::InvalidCredentials => td_string!(locale, common.invalid_credentials).to_string(),
@@ -138,7 +170,16 @@ pub fn error_text(locale: Locale, code: ErrorCode) -> String {
         ErrorCode::AccountSuspended => td_string!(locale, common.account_suspended).to_string(),
         ErrorCode::InvalidEmail => td_string!(locale, common.invalid_email).to_string(),
         ErrorCode::AlreadyMember => td_string!(locale, common.already_member).to_string(),
+        ErrorCode::SocialLoginFailed => td_string!(locale, common.social_login_failed).to_string(),
+        ErrorCode::SocialEmailMissing => td_string!(locale, common.social_email_missing).to_string(),
         ErrorCode::TooManyRequests => td_string!(locale, common.too_many_requests).to_string(),
         _ => td_string!(locale, common.internal).to_string(),
+    }
+}
+
+pub fn stored_locale(locale: Locale) -> common::model::enums::Locale {
+    match locale {
+        Locale::fr => common::model::enums::Locale::Fr,
+        Locale::en => common::model::enums::Locale::En,
     }
 }

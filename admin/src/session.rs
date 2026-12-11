@@ -3,11 +3,13 @@
 
 use common::client;
 use common::model::auth::{AuthUser, LoginRequest};
+use common::model::enums::SocialProvider;
 use common::model::error::ErrorCode;
-use common::routes::{ABS_ADMIN_ME, ABS_LOGIN, ABS_LOGOUT, PAGE_FORGOT_EN};
+use common::routes::{ABS_ADMIN_ME, ABS_LOGIN, ABS_LOGOUT, ABS_SOCIAL_PROVIDERS, PAGE_FORGOT_EN, QUERY_LOGIN_ERROR, abs_social_start};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::hooks::use_query_map;
 
 pub const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
 pub const INPUT: &str = "rounded border border-ink/30 bg-white p-2";
@@ -77,7 +79,7 @@ fn Logout(session: RwSignal<Session>) -> impl IntoView {
 #[component]
 fn Login(session: RwSignal<Session>) -> impl IntoView {
     let (email, password) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
-    let (pending, error) = (RwSignal::new(false), RwSignal::new(None::<ErrorCode>));
+    let (pending, error) = (RwSignal::new(false), RwSignal::new(social_error()));
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
         if pending.get_untracked() {
@@ -113,9 +115,38 @@ fn Login(session: RwSignal<Session>) -> impl IntoView {
             </label>
             <p role="alert">{move || error.get().map(error_text)}</p>
             <button class=BUTTON disabled=move || pending.get()>"Log in"</button>
+            <SocialButtons/>
             <a class="text-brand underline" rel="external" href=PAGE_FORGOT_EN>"Forgot your password?"</a>
         </form>
     }
+}
+
+/// Why the social login that led back here failed.
+fn social_error() -> Option<ErrorCode> {
+    use_query_map().with_untracked(|query| query.get(QUERY_LOGIN_ERROR))?.parse().ok()
+}
+
+/// One link per provider the server has credentials for.
+#[component]
+fn SocialButtons() -> impl IntoView {
+    let providers = RwSignal::new(Vec::<SocialProvider>::new());
+    Effect::new(move |_| {
+        spawn_local(async move {
+            // Without the list, the user can still use a password.
+            if let Ok(available) = client::get(ABS_SOCIAL_PROVIDERS).await {
+                providers.try_set(available);
+            }
+        });
+    });
+    let button = move |provider: SocialProvider| {
+        let here = window().location().pathname().unwrap_or_default();
+        view! {
+            <a class="rounded border border-ink/30 px-4 py-2 text-center" rel="external" href={move || abs_social_start(provider, &here, common::model::enums::Locale::En)}>
+                {format!("Continue with {}", provider.name())}
+            </a>
+        }
+    };
+    move || providers.get().into_iter().map(button).collect_view()
 }
 
 pub fn error_text(code: ErrorCode) -> &'static str {
@@ -126,6 +157,8 @@ pub fn error_text(code: ErrorCode) -> &'static str {
         ErrorCode::InvalidEmail => "This email address is not valid.",
         ErrorCode::InvalidName => "Enter a name.",
         ErrorCode::NotFound => "This no longer exists. Reload the page.",
+        ErrorCode::SocialLoginFailed => "Signing in failed. Try again.",
+        ErrorCode::SocialEmailMissing => "Your account there has no verified email address. Use another way to log in.",
         ErrorCode::TooManyRequests => "Too many attempts. Try again later.",
         _ => "Something went wrong. Try again.",
     }

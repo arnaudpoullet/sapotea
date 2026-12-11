@@ -20,6 +20,9 @@ pub enum ErrorCode {
     Forbidden,
     NotFound,
     AlreadyMember,
+    SocialLoginFailed,
+    /// The provider did not share an address that it has verified.
+    SocialEmailMissing,
     Internal,
 }
 

@@ -23,5 +23,8 @@
   "invited": "invitation envoyée",
   "invite": "Inviter",
   "invite_email": "Adresse e-mail de la personne à inviter",
-  "confirm_removal": "Retirer cette personne de l'organisation ?"
+  "confirm_removal": "Retirer cette personne de l'organisation ?",
+  "continue_with": "Continuer avec",
+  "social_login_failed": "La connexion a échoué. Réessayez.",
+  "social_email_missing": "Ce compte ne fournit pas d'adresse e-mail vérifiée. Connectez-vous autrement."
 }

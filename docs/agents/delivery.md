@@ -52,6 +52,7 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 | `JWT_SECRET` | Signs email tokens and hashes rate-limit keys. At least 32 bytes |
 | `BASE_URL` | Public origin, no trailing slash. Needed at build time and runtime |
 | `SES_SMTP_HOST`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_FROM_EMAIL` | Email |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Social login. Without its pair, a provider is hidden |
 | `ASSETS_BUCKET` | Image bucket, unless `ENV=local` |
 | `ENV` | `local` selects disk storage and readable logs |
 | `LEPTOS_SITE_ADDR`, `LEPTOS_SITE_ROOT`, `LEPTOS_OUTPUT_NAME`, `LEPTOS_HASH_FILES` | Leptos serving |

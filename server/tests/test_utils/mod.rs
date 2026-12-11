@@ -31,6 +31,7 @@ pub fn services(pool: PgPool) -> Services {
         token_secret: b"a secret of at least thirty-two bytes".as_slice().into(),
         base_url: "http://localhost:3000".into(),
         mailer: Mailer::Memory(Arc::default()),
+        social: Arc::default(),
     }
 }
 

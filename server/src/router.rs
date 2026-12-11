@@ -3,6 +3,7 @@ use crate::handlers::auth::auth_routes;
 use crate::handlers::health::health_routes;
 use crate::handlers::landing::redirect_to_language;
 use crate::handlers::organisations::{admin_routes, backoffice_routes};
+use crate::handlers::social::social_routes;
 use crate::observe::request_context;
 use crate::services::Services;
 use app::{App, shell};
@@ -30,7 +31,7 @@ pub fn build_router(options: LeptosOptions, services: Services) -> Router {
 
     let api = Router::new()
         .merge(health_routes())
-        .nest(AUTH_BASE, auth_routes())
+        .nest(AUTH_BASE, auth_routes().merge(social_routes()))
         .nest(BACKOFFICE_BASE, backoffice_routes())
         .nest(ADMIN_BASE, admin_routes())
         .fallback(|| async { StatusCode::NOT_FOUND });

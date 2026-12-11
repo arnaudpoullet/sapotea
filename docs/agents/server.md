@@ -37,7 +37,16 @@
 - Every token has a `purpose`, checked on use, so that tokens are not interchangeable.
 - Registration, resending, and reset requests always return 202, to prevent email enumeration. Login and emails are rate-limited (`ratelimit.rs`).
 - The first admin is set with `server make-admin <email>`, once the account is confirmed.
-- Google and Facebook sign-in come next. No Apple sign-in.
+
+### Social login
+
+- Google and Facebook, not Apple. The flow is in `handlers/social.rs`, and the providers in `auth/social.rs`.
+- Each provider must allow the redirect URI `{BASE_URL}/api/auth/social/{google|facebook}/callback`.
+- A login is linked to the account with the same address, and later recognised by the provider's user ID. Only use an address the provider vouches for.
+- Signing in to an unconfirmed account removes its password, because whoever set it never proved that the address was theirs.
+- An encrypted cookie holds the `state`, so that a callback only works in the browser that started the login.
+- A failure returns to the login form with an `ErrorCode` in the URL. Redirects only lead to local paths.
+- Tests use a fake provider on localhost.
 
 ## Organisations
 

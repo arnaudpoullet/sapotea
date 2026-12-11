@@ -1,3 +1,4 @@
+use crate::auth::social::Social;
 use crate::email::{Email, Mailer};
 use crate::observe;
 use axum_extra::extract::cookie::Key;
@@ -16,6 +17,7 @@ pub struct Services {
     /// Public origin, without a trailing slash.
     pub base_url: Arc<str>,
     pub mailer: Mailer,
+    pub social: Arc<Social>,
 }
 
 impl Services {
@@ -29,6 +31,7 @@ impl Services {
             token_secret: token_secret.into_bytes().into(),
             base_url: required("BASE_URL").trim_end_matches('/').into(),
             mailer: Mailer::from_env(),
+            social: Arc::new(Social::from_env()),
         }
     }
 }

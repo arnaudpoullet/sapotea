@@ -23,7 +23,7 @@ impl IntoResponse for ApiError {
         let status = match self.0 {
             ErrorCode::InvalidRequest => StatusCode::BAD_REQUEST,
             ErrorCode::InvalidEmail | ErrorCode::InvalidName | ErrorCode::InvalidPassword | ErrorCode::InvalidToken => StatusCode::UNPROCESSABLE_ENTITY,
-            ErrorCode::InvalidCredentials | ErrorCode::Unauthorized => StatusCode::UNAUTHORIZED,
+            ErrorCode::InvalidCredentials | ErrorCode::Unauthorized | ErrorCode::SocialLoginFailed | ErrorCode::SocialEmailMissing => StatusCode::UNAUTHORIZED,
             ErrorCode::EmailUnconfirmed | ErrorCode::AccountSuspended | ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::NotFound => StatusCode::NOT_FOUND,
             ErrorCode::AlreadyMember => StatusCode::CONFLICT,

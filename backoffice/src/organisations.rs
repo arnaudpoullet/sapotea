@@ -1,5 +1,5 @@
 use crate::i18n::{Locale, t, td_string, use_i18n};
-use crate::session::{BUTTON, INPUT, error_text, reload};
+use crate::session::{BUTTON, INPUT, error_text, reload, stored_locale};
 use common::client;
 use common::model::enums::OrganisationRole;
 use common::model::error::ErrorCode;
@@ -16,13 +16,6 @@ fn role_name(locale: Locale, role: OrganisationRole) -> String {
     match role {
         OrganisationRole::Owner => td_string!(locale, common.owner).to_string(),
         OrganisationRole::Member => td_string!(locale, common.member).to_string(),
-    }
-}
-
-fn stored_locale(locale: Locale) -> common::model::enums::Locale {
-    match locale {
-        Locale::fr => common::model::enums::Locale::Fr,
-        Locale::en => common::model::enums::Locale::En,
     }
 }
 

@@ -21,6 +21,25 @@ pub enum OrganisationRole {
     Member,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "social_provider", rename_all = "snake_case"))]
+pub enum SocialProvider {
+    Google,
+    Facebook,
+}
+
+impl SocialProvider {
+    /// A brand, so the same in every language.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Google => "Google",
+            Self::Facebook => "Facebook",
+        }
+    }
+}
+
 impl Locale {
     /// The first supported language in an `Accept-Language` header, else the default.
     /// Browsers list languages in order of preference, so weights are ignored.

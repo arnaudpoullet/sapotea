@@ -2,8 +2,9 @@ use crate::i18n::{Locale, td_string};
 use crate::paths::Page;
 use common::client;
 use common::model::auth::{AuthUser, ConfirmRequest, EmailRequest, LoginRequest, RegisterRequest, ResetPasswordRequest};
+use common::model::enums::SocialProvider;
 use common::model::error::ErrorCode;
-use common::routes::{ABS_CONFIRM, ABS_FORGOT_PASSWORD, ABS_LOGIN, ABS_LOGOUT, ABS_REGISTER, ABS_RESEND_CONFIRMATION, ABS_RESET_PASSWORD};
+use common::routes::{ABS_CONFIRM, ABS_FORGOT_PASSWORD, ABS_LOGIN, ABS_LOGOUT, ABS_REGISTER, ABS_RESEND_CONFIRMATION, ABS_RESET_PASSWORD, ABS_SOCIAL_PROVIDERS, QUERY_LOGIN_ERROR, abs_social_start};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -41,6 +42,8 @@ fn error_text(locale: Locale, code: ErrorCode) -> String {
         ErrorCode::EmailUnconfirmed => td_string!(locale, auth.email_unconfirmed).to_string(),
         ErrorCode::AccountSuspended => td_string!(locale, auth.account_suspended).to_string(),
         ErrorCode::InvalidToken => td_string!(locale, auth.invalid_token).to_string(),
+        ErrorCode::SocialLoginFailed => td_string!(locale, auth.social_login_failed).to_string(),
+        ErrorCode::SocialEmailMissing => td_string!(locale, auth.social_email_missing).to_string(),
         ErrorCode::TooManyRequests => td_string!(locale, auth.too_many_requests).to_string(),
         ErrorCode::InvalidRequest | ErrorCode::Unauthorized | ErrorCode::Forbidden | ErrorCode::NotFound | ErrorCode::AlreadyMember | ErrorCode::Internal => {
             td_string!(locale, auth.internal).to_string()
@@ -171,6 +174,7 @@ pub fn Login() -> impl IntoView {
     let user = expect_context::<User>();
     let (email, password) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
     let state = FormState::new();
+    state.error.set(use_query_map().with_untracked(|query| query.get(QUERY_LOGIN_ERROR)).and_then(|code| code.parse().ok()));
     let resent = RwSignal::new(false);
     let navigate = use_navigate();
     let on_submit = move |()| {
@@ -198,6 +202,7 @@ pub fn Login() -> impl IntoView {
             <Show when=move || resent.get()>
                 <p role="status">{td_string!(locale, auth.registered).to_string()}</p>
             </Show>
+            <SocialButtons/>
             <a class=LINK href=Page::ForgotPassword.path(locale)>{td_string!(locale, auth.forgot).to_string()}</a>
             <a class=LINK href=Page::Register.path(locale)>{td_string!(locale, auth.register).to_string()}</a>
         </Form>
@@ -228,9 +233,31 @@ pub fn Register() -> impl IntoView {
                 <Field label=td_string!(locale, auth.last_name).to_string() kind="text" autocomplete="family-name" value=last_name/>
                 <EmailField value=email/>
                 <NewPasswordField value=password/>
+                <SocialButtons/>
             </Form>
         </Show>
     }
+}
+
+/// One link per provider the server has credentials for.
+#[component]
+fn SocialButtons() -> impl IntoView {
+    let locale = expect_context::<Locale>();
+    let providers = RwSignal::new(Vec::<SocialProvider>::new());
+    Effect::new(move |_| {
+        spawn_local(async move {
+            // Without the list, the user can still use a password.
+            if let Ok(available) = client::get(ABS_SOCIAL_PROVIDERS).await {
+                providers.try_set(available);
+            }
+        });
+    });
+    let button = move |provider: SocialProvider| {
+        let url = abs_social_start(provider, Page::Home.path(locale), locale.into());
+        let label = format!("{} {}", td_string!(locale, auth.continue_with), provider.name());
+        view! { <a class="rounded border border-ink/30 px-4 py-2 text-center" rel="external" href=url>{label}</a> }
+    };
+    move || providers.get().into_iter().map(button).collect_view()
 }
 
 fn token_from_url() -> String {

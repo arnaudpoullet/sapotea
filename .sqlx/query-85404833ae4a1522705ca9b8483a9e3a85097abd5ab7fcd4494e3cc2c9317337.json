@@ -1,0 +1,130 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users (id, email, first_name, last_name, locale, confirmed_at)\n           VALUES ($1, $2, $3, $4, $5, now())\n           ON CONFLICT (lower(email)) DO UPDATE\n               SET password_hash = CASE WHEN users.confirmed_at IS NULL THEN NULL ELSE users.password_hash END,\n                   auth_version = CASE WHEN users.confirmed_at IS NULL THEN users.auth_version + 1 ELSE users.auth_version END,\n                   first_name = CASE WHEN users.confirmed_at IS NULL THEN EXCLUDED.first_name ELSE users.first_name END,\n                   last_name = CASE WHEN users.confirmed_at IS NULL THEN EXCLUDED.last_name ELSE users.last_name END,\n                   confirmed_at = COALESCE(users.confirmed_at, now())\n           RETURNING id, email, password_hash, first_name, last_name, locale AS \"locale: Locale\", admin, auth_version,\n                     confirmed_at IS NOT NULL AS \"confirmed!\", suspended_at IS NOT NULL AS \"suspended!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "password_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "password_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "first_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "first_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "last_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "locale: Locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "admin",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "admin"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "auth_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "auth_version"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "confirmed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "suspended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "85404833ae4a1522705ca9b8483a9e3a85097abd5ab7fcd4494e3cc2c9317337"
+}

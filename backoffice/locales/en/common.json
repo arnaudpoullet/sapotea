@@ -23,5 +23,8 @@
   "invited": "invitation sent",
   "invite": "Invite",
   "invite_email": "Email address of the person to invite",
-  "confirm_removal": "Remove this person from the organisation?"
+  "confirm_removal": "Remove this person from the organisation?",
+  "continue_with": "Continue with",
+  "social_login_failed": "Signing in failed. Try again.",
+  "social_email_missing": "That account does not provide a verified email address. Use another way to log in."
 }
