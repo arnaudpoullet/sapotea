@@ -25,3 +25,9 @@ rustc-ice-*.txt
 
 .env
 dist/
+
+# Terraform. The lock files are committed.
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfplan
