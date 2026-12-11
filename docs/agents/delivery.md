@@ -4,11 +4,10 @@ Never run `terraform apply`, write a secret, or deploy unless the user asks for 
 
 ## Pull requests
 
-- `test.yml` runs the checks in [Testing](testing.md) with a Postgres 16 service.
-- `test-skip.yml` triggers on the paths that `test.yml` ignores and emits passing jobs **with the same job names**. Without it, required checks never report on infrastructure-only PRs. Keep both path lists in step.
-- Don't ignore a path whose files are compiled in or asserted by tests.
-- Also run `test.yml` on `main`, so that PRs inherit a warm cache. Set `cache-on-failure: true`.
-- A tracked `.githooks/pre-commit` hook runs `cargo fmt` and `cargo sqlx prepare`. Enable it with `git config core.hooksPath .githooks`.
+- `ci.yml` lints, tests with a Postgres 16 service, and makes the release front-end builds. Keep it in step with [Testing](testing.md).
+- Every check runs on every PR. Don't skip any by path: a skipped check can hide a failure.
+- The lint job compiles queries from `.sqlx/`, and the test job against a migrated database. Together they catch a missing or stale query cache.
+- It also runs on `main`, so that PRs inherit a warm cache.
 
 ## Deployment
 

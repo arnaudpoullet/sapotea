@@ -4,7 +4,7 @@ This is the entry point for every coding agent. Detailed instructions live in `d
 
 The project is one Rust binary that serves a REST API, a Leptos SSR front-office, and two Leptos SPAs built by Trunk: a back-office and an admin. The front-office and back-office are installable PWAs.
 
-The five crates, the database, password accounts, social login, organisations, and email exist. Images, CI, and Terraform are not built yet: their documents describe the target.
+The five crates, the database, password accounts, social login, organisations, and email exist. Images, deployment, and Terraform are not built yet: their documents describe the target.
 
 ## Read before you work
 

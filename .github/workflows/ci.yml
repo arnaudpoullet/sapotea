@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  pull_request:
+  # Pull requests can only restore caches saved by main.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_LEPTOS_VERSION: 0.3.6
+  LEPTOS_TAILWIND_VERSION: v4.3.5
+  TRUNK_VERSION: 0.21.13
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Also proves that the committed query cache is complete.
+      SQLX_OFFLINE: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Installs what rust-toolchain.toml names.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo fmt --all --check
+      # One crate at a time, with the features and target it ships with.
+      - run: cargo clippy -p common --features server --all-targets -- -D warnings
+      - run: cargo clippy -p app --features ssr --all-targets -- -D warnings
+      - run: cargo clippy -p app --features hydrate --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo clippy -p server --all-targets -- -D warnings
+      - run: cargo clippy -p backoffice -p admin --target wasm32-unknown-unknown -- -D warnings
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sapotea
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      # Not offline: queries are checked against the migrated schema, which catches a stale cache.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/sapotea
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Install nextest
+        run: curl -fsSL https://get.nexte.st/latest/linux | tar xz -C ~/.cargo/bin
+      - name: Migrate up, down, and up again
+        run: bash scripts/check-migrations.sh
+      # --workspace builds the SPAs beside the server, which is how tests catch a leptos feature leaking into it.
+      - run: cargo nextest run --workspace
+      - run: cargo test --doc --workspace
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Install cargo-leptos and Trunk
+        run: |
+          curl -fsSL "https://github.com/leptos-rs/cargo-leptos/releases/download/v$CARGO_LEPTOS_VERSION/cargo-leptos-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C ~/.cargo/bin --strip-components 1
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v$TRUNK_VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C ~/.cargo/bin
+      - run: cargo leptos build --release -P --frontend-only
+      - run: trunk build --release --cargo-profile wasm-release
+        working-directory: backoffice
+      - run: trunk build --release --cargo-profile wasm-release
+        working-directory: admin

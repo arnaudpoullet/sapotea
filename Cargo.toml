@@ -67,6 +67,8 @@ panic = "abort"
 [profile.wasm-release]
 inherits = "release"
 opt-level = 'z'
+# A full strip also removes the list of WASM features, without which Trunk's wasm-opt rejects the file.
+strip = "debuginfo"
 
 [[workspace.metadata.leptos]]
 name = "sapotea"
