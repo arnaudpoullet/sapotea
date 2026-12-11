@@ -1,0 +1,7 @@
+{
+  "title": "Back-office",
+  "not_found": "Cette page n'existe pas.",
+  "api_checking": "Connexion au serveur…",
+  "api_ok": "Serveur joignable",
+  "api_error": "Serveur injoignable"
+}

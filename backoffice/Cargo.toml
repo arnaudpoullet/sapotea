@@ -1,0 +1,21 @@
+[package]
+name = "backoffice"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+common = { workspace = true, features = ["wasm"] }
+leptos = { workspace = true }
+leptos_router = { workspace = true }
+leptos_i18n = { workspace = true, features = ["cookie", "icu_compiled_data"] }
+console_error_panic_hook = { workspace = true }
+gloo-net = { workspace = true }
+
+# Per target, so that `csr` never unifies into the server's build.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+leptos = { workspace = true, features = ["csr"] }
+leptos_i18n = { workspace = true, features = ["csr"] }
+
+[build-dependencies]
+leptos_i18n_build = { workspace = true }

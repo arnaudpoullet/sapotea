@@ -33,7 +33,8 @@ Cargo-leptos and Trunk coexist on purpose. Cargo-leptos does not build independe
 ## Workspace rules
 
 - Declare shared dependencies in `[workspace.dependencies]` and reference them with `workspace = true`.
-- Pin the Rust toolchain, `wasm-bindgen` (with `=`), Trunk, cargo-leptos, and the Tailwind CLI exactly. `wasm-bindgen` must match in `Cargo.toml` and both `Trunk.toml` files. A mismatch is the most common WASM build failure.
+- Pin the Rust toolchain, `wasm-bindgen` (with `=`), Trunk, cargo-leptos, and the Tailwind CLI exactly. `wasm-bindgen` must match in `Cargo.toml` and both `Trunk.toml` files. A mismatch is the most common WASM build failure. Commit `Cargo.lock`.
+- Use the latest stable version of every dependency. Pin Leptos crates exactly and upgrade them together.
 - Use `resolver = "3"` and edition 2024.
 - Keep `backoffice` and `admin` in `members` but out of `default-members`.
 - Declare Leptos' `csr` feature only under `[target.'cfg(target_arch = "wasm32")'.dependencies]`. Otherwise Cargo unifies `csr` with the server's `ssr`, and the server panics in `spawn_local`.

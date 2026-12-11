@@ -2,7 +2,9 @@
 
 This is the entry point for every coding agent. Detailed instructions live in `docs/agents/`. They are not loaded automatically: **read the files that match your task before you start.**
 
-The project is one Rust binary that serves a REST API, a Leptos SSR front-office, and two Leptos SPAs built by Trunk: a back-office and an admin. The codebase has not been scaffolded yet, so paths in these documents describe the target layout.
+The project is one Rust binary that serves a REST API, a Leptos SSR front-office, and two Leptos SPAs built by Trunk: a back-office and an admin. The front-office and back-office are installable PWAs.
+
+The five crates exist. The database, auth, email, images, CI, and Terraform are not built yet: their documents describe the target.
 
 ## Read before you work
 
@@ -12,7 +14,7 @@ The project is one Rust binary that serves a REST API, a Leptos SSR front-office
 | Creating a crate or module, or deciding where code belongs | [Architecture](docs/agents/architecture.md) |
 | Handlers, auth, email, logging, background jobs | [Server](docs/agents/server.md) |
 | SQL, migrations, enums stored in Postgres | [Database](docs/agents/database.md) |
-| Front-office, back-office, admin, translations | [Front-ends](docs/agents/frontend.md) |
+| Front-office, back-office, admin, translations, PWA | [Front-ends](docs/agents/frontend.md) |
 | Image upload, storage, or display | [Images](docs/agents/images.md) |
 | Writing or running tests | [Testing](docs/agents/testing.md) |
 | CI, Docker, Terraform, environment variables | [Delivery](docs/agents/delivery.md) |

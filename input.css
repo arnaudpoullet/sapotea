@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@import "./style/theme.css";
+
+@source "./app/src/**/*.rs";

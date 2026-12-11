@@ -1,0 +1,40 @@
+use serde::{Deserialize, Serialize};
+use strum::{AsRefStr, EnumIter, EnumString};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+pub enum Locale {
+    #[default]
+    Fr,
+    En,
+}
+
+impl Locale {
+    /// The first supported language in an `Accept-Language` header, else the default.
+    /// Browsers list languages in order of preference, so weights are ignored.
+    pub fn from_accept_language(header: &str) -> Self {
+        header
+            .split(',')
+            .filter_map(|entry| entry.split([';', '-']).next())
+            .find_map(|language| language.trim().to_ascii_lowercase().parse().ok())
+            .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Locale;
+
+    #[test]
+    fn picks_the_first_supported_language() {
+        assert_eq!(Locale::from_accept_language("en-GB,en;q=0.9,fr;q=0.8"), Locale::En);
+        assert_eq!(Locale::from_accept_language("nl, fr-BE;q=0.8, en;q=0.5"), Locale::Fr);
+    }
+
+    #[test]
+    fn falls_back_to_french() {
+        assert_eq!(Locale::from_accept_language(""), Locale::Fr);
+        assert_eq!(Locale::from_accept_language("de, *;q=0.1"), Locale::Fr);
+    }
+}

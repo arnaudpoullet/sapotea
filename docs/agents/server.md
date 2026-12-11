@@ -47,9 +47,10 @@
 
 ## Static files
 
-- Serve `.br` and `.gz` files produced by CI. Compress dynamic responses with zstd.
+- Serve `.br` and `.gz` files produced by CI. Compress dynamic responses with zstd, or gzip for browsers without zstd, such as older iPhones.
 - Serve each SPA with an `index.html` fallback so that deep links work.
-- Set `Cache-Control: public, max-age=31536000, immutable` on hashed files and `no-cache` on `index.html`.
+- Set `Cache-Control: public, max-age=31536000, immutable` on hashed files and `no-cache` on everything else, including `index.html`, service workers, and manifests.
+- Answer 404 for a missing SPA file. Never answer a missing script with `index.html`.
 
 ## Scheduled work
 
