@@ -15,9 +15,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_LEPTOS_VERSION: 0.3.6
-  LEPTOS_TAILWIND_VERSION: v4.3.5
-  TRUNK_VERSION: 0.21.13
 
 jobs:
   lint:
@@ -77,25 +74,3 @@ jobs:
       # --workspace builds the SPAs beside the server, which is how tests catch a leptos feature leaking into it.
       - run: cargo nextest run --workspace
       - run: cargo test --doc --workspace
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-      - name: Install cargo-leptos and Trunk
-        run: |
-          curl -fsSL "https://github.com/leptos-rs/cargo-leptos/releases/download/v$CARGO_LEPTOS_VERSION/cargo-leptos-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C ~/.cargo/bin --strip-components 1
-          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v$TRUNK_VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C ~/.cargo/bin
-      - run: cargo leptos build --release -P --frontend-only
-      - run: trunk build --release --cargo-profile wasm-release
-        working-directory: backoffice
-      - run: trunk build --release --cargo-profile wasm-release
-        working-directory: admin

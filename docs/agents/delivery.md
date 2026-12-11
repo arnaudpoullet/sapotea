@@ -4,7 +4,7 @@ Never run `terraform apply`, write a secret, or deploy unless the user asks for 
 
 ## Pull requests
 
-- `ci.yml` lints, tests with a Postgres 16 service, and makes the release front-end builds. Keep it in step with [Testing](testing.md).
+- `ci.yml` lints, and tests with a Postgres 16 service. Keep it in step with [Testing](testing.md). Release builds belong to the deployment, after merging.
 - Every check runs on every PR. Don't skip any by path: a skipped check can hide a failure.
 - The lint job compiles queries from `.sqlx/`, and the test job against a migrated database. Together they catch a missing or stale query cache.
 - It also runs on `main`, so that PRs inherit a warm cache.
