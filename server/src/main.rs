@@ -41,13 +41,17 @@ async fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => {}
+        ["migrate"] => {
+            db::MIGRATOR.run(&pool).await.expect("failed to migrate the database");
+            std::process::exit(0);
+        }
         ["make-admin", email] => {
             let found = users::make_admin(&pool, email).await.expect("failed to update the user");
             println!("{}", if found { "done" } else { "no confirmed account has this email" });
             std::process::exit(if found { 0 } else { 1 });
         }
         _ => {
-            eprintln!("usage: server [make-admin <email>]");
+            eprintln!("usage: server [migrate | make-admin <email>]");
             std::process::exit(2);
         }
     }

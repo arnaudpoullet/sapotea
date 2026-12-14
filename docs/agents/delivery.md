@@ -16,12 +16,12 @@ Never run `terraform apply`, write a secret, or deploy unless the user asks for 
 
 ## Deployment
 
-A push to `main` runs:
+A push to `main` runs `deploy.yml`, which does nothing until the variable `GCP_PROJECT_ID` is set:
 
-1. **Terraform stage 1** and, in parallel, the four builds: server (musl), front-office, back-office, and admin.
-2. **Package.** Build the image tagged with the commit SHA and push it to Artifact Registry.
-3. **Migrate** the database.
-4. **Terraform stage 2.** Roll Cloud Run to the new image.
+1. **Infrastructure** (Terraform stage 1) and, in parallel, the builds: the server (static, musl) and the three front-ends.
+2. **Deploy.** Push the image, tagged with the commit SHA, to Artifact Registry. Migrate the database with `server migrate`. Apply Terraform stage 2, which rolls Cloud Run to the new image.
+
+Migrations run while the previous version still serves, so it must keep working on the new schema. Remove a column only in a later deployment than the code that used it.
 
 Build details:
 
@@ -57,10 +57,18 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 A person does this once, in order:
 
 1. Apply `bootstrap/`.
-2. Apply `stage1-infra/`, after `terraform init -backend-config="bucket=<state bucket>"`.
+2. Apply `stage1-infra/`, after `terraform init -backend-config="bucket=<state bucket>"`. Commit the lock files.
 3. Add a value to each secret that is used, named `sapotea-<lowercase variable>`.
 4. In Google Search Console, add the deploy service account as an owner of the domain.
-5. Apply `stage2-run/`, then create the DNS records it outputs.
+5. Set the GitHub variables below, then push to `main`.
+6. Create the DNS records that stage 2 outputs.
+
+| GitHub variable | Value |
+|---|---|
+| `GCP_PROJECT_ID`, `TF_STATE_BUCKET` | As given to Terraform |
+| `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA` | Stage 1's outputs `wif_provider` and `deploy_service_account` |
+| `DOMAIN`, `EMAIL_FROM`, `ALERT_EMAIL` | Stage 2's variables |
+| `SOCIAL_PROVIDERS` | Optional, such as `["google"]` |
 
 ## Environment variables
 

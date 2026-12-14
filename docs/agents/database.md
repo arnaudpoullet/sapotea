@@ -18,13 +18,15 @@ Postgres with sqlx. Only `common/src/dal/` contains SQL.
 
 ## Enums
 
-| Use | Storage |
-|---|---|
-| Small, stable sets such as statuses | Postgres enum, with a Rust enum deriving `sqlx::Type` |
-| Sets likely to grow, such as locales | `TEXT` column with a strum enum |
+| Strategy | Use | Storage | `sqlx(type_name)` |
+|---|---|---|---|
+| **A** | Small, stable sets such as statuses | Postgres enum | The Postgres type, such as `"organisation_role"` |
+| **B** | Sets likely to grow, such as locales | `TEXT` column | `"TEXT"` |
 
-- Read a Postgres enum with `SELECT col AS "col: MyEnum"` and write it with `value as MyEnum` in the bind list. Never cast through text.
-- Read a `TEXT` enum by parsing it. An unknown value is an error. Don't drop it silently.
+- Both derive `sqlx::Type`. Read with `SELECT col AS "col: MyEnum"` and write with `value as MyEnum` in the bind list. Never convert through a string by hand.
+- An unknown value is an error. Don't drop it silently.
+- Add every strategy A enum to `server/tests/pg_enums.rs`, which checks that the Rust and Postgres labels match. sqlx doesn't check them at compile time.
+- A `CHECK` on a strategy B column rejects bad data, but a new value then needs a migration. `users.locale` has one.
 - Derive state from nullable timestamps, such as `deactivated_at`, rather than adding an enum, when there are only two states.
 
 ## Schema and migrations

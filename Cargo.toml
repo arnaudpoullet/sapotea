@@ -24,7 +24,7 @@ axum = { version = "0.8", features = ["http2"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
 axum-extra = { version = "0.12", features = ["cookie-private"] }
 http = "1"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "migrate", "macros", "derive"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "uuid", "migrate", "macros", "derive"] }
 argon2 = "0.6"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 reqwest = { version = "0.13", default-features = false, features = ["form", "json", "rustls"] }
@@ -35,7 +35,7 @@ hex = "0.4"
 rsa = "0.10"
 rand = "0.10"
 base64 = "0.22"
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots", "hostname"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "webpki-roots", "hostname"] }
 rust-i18n = "4"
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["fs", "set-header", "compression-gzip", "compression-zstd"] }

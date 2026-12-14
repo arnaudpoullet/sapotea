@@ -72,7 +72,7 @@ The `server` feature enables sqlx and the DAL. The `wasm` feature must stay free
 
 ### Enums
 
-Derive `Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString`, plus `EnumIter` when a UI lists the variants. Keep the serde, strum, and database casing identical. See [Database](database.md) for storage.
+Derive `Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString`, plus `EnumIter` when a UI lists the variants. Keep the serde, strum, and database casing identical. See [Database](database.md#enums) for the two storage strategies.
 
 ### Pure logic
 

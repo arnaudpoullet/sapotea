@@ -1,0 +1,188 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One at a time. Never cancelled: that could leave Terraform's state locked.
+concurrency:
+  group: deploy
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_LEPTOS_VERSION: 0.3.6
+  LEPTOS_TAILWIND_VERSION: v4.3.5
+  SQLX_OFFLINE: "true"
+  TERRAFORM_VERSION: 1.17.3
+  TRUNK_VERSION: 0.21.13
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+
+# Every first job is skipped, and so the deployment, until Google Cloud is set up.
+jobs:
+  infra:
+    name: Infrastructure
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image_base: ${{ steps.outputs.outputs.image_base }}
+      region: ${{ steps.outputs.outputs.region }}
+    defaults:
+      run:
+        working-directory: terraform/stage1-infra
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - run: terraform init -backend-config="bucket=$STATE_BUCKET"
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      - run: terraform apply -auto-approve
+        env:
+          TF_VAR_github_repo: ${{ github.repository }}
+      - id: outputs
+        run: |
+          echo "image_base=$(terraform output -raw image_base)" >>"$GITHUB_OUTPUT"
+          echo "region=$(terraform output -raw region)" >>"$GITHUB_OUTPUT"
+
+  server:
+    name: Build server
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      # A static binary, because the image holds nothing else to link to.
+      - run: rustup target add x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build -p server --release --target x86_64-unknown-linux-musl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server
+          path: target/x86_64-unknown-linux-musl/release/server
+          retention-days: 1
+
+  front-ends:
+    name: Build front-ends
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Install cargo-leptos, Trunk and brotli
+        run: |
+          curl -fsSL "https://github.com/leptos-rs/cargo-leptos/releases/download/v$CARGO_LEPTOS_VERSION/cargo-leptos-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C /usr/local/bin --strip-components 1
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v$TRUNK_VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar xz -C /usr/local/bin
+          sudo apt-get update && sudo apt-get install -y brotli
+      - run: cargo leptos build --release -P --frontend-only
+      - run: trunk build --release --cargo-profile wasm-release
+        working-directory: backoffice
+      - run: trunk build --release --cargo-profile wasm-release
+        working-directory: admin
+      - name: Assemble
+        run: |
+          # Trunk does not precompress.
+          find backoffice/dist admin/dist -type f -regextype posix-extended -regex '.*[.](css|html|js|svg|wasm|webmanifest)' \
+            -exec brotli -k -q 11 {} + -exec gzip -k -9 {} +
+          mkdir image
+          cp -r target/site image/site
+          cp -r backoffice/dist image/site/backoffice
+          cp -r admin/dist image/site/admin
+          cp target/release/hash.txt image/hash.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: front-ends
+          path: image/
+          retention-days: 1
+
+  deploy:
+    name: Deploy
+    needs: [infra, server, front-ends]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: ${{ needs.infra.outputs.image_base }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: front-ends
+          path: image/
+      - uses: actions/download-artifact@v8
+        with:
+          name: server
+          path: image/
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Push the image
+        env:
+          REGION: ${{ needs.infra.outputs.region }}
+        run: |
+          cp /etc/ssl/certs/ca-certificates.crt image/
+          # Artifacts lose it.
+          chmod +x image/server
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build -f Dockerfile -t "$IMAGE" image
+          docker push "$IMAGE"
+
+      # The running version must still work on the new schema: it serves until the next step ends.
+      - name: Migrate the database
+        run: |
+          DATABASE_URL=$(gcloud secrets versions access latest --secret sapotea-database_url)
+          echo "::add-mask::$DATABASE_URL"
+          DATABASE_URL="$DATABASE_URL" ./image/server migrate
+
+      - run: terraform init -backend-config="bucket=$STATE_BUCKET"
+        working-directory: terraform/stage2-run
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      - run: terraform apply -auto-approve
+        working-directory: terraform/stage2-run
+        env:
+          TF_VAR_image: ${{ env.IMAGE }}
+          TF_VAR_region: ${{ needs.infra.outputs.region }}
+          TF_VAR_domain: ${{ vars.DOMAIN }}
+          TF_VAR_email_from: ${{ vars.EMAIL_FROM }}
+          TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
+          TF_VAR_social_providers: ${{ vars.SOCIAL_PROVIDERS || '[]' }}
