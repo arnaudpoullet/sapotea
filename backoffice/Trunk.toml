@@ -1,0 +1,14 @@
+[build]
+target = "index.html"
+dist = "dist"
+public_url = "/backoffice/"
+
+[tools]
+wasm_bindgen = "0.2.130"
+tailwindcss = "4.3.5"
+
+[serve]
+port = 8081
+
+[[proxy]]
+backend = "http://127.0.0.1:3000/api"

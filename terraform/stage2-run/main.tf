@@ -1,0 +1,97 @@
+# What changes with each deployment.
+
+locals {
+  base_url = "https://${var.domain}"
+
+  social_secrets = {
+    google   = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]
+    facebook = ["FACEBOOK_APP_ID", "FACEBOOK_APP_SECRET"]
+  }
+  # The secret of DATABASE_URL is sapotea-database_url.
+  secrets = toset(concat(
+    ["DATABASE_URL", "COOKIE_KEY", "JWT_SECRET", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY"],
+    flatten([for provider in var.social_providers : local.social_secrets[provider]]),
+  ))
+  settings = {
+    ASSETS_BUCKET             = "${var.project_id}-assets"
+    BASE_URL                  = local.base_url
+    SCHEDULER_SERVICE_ACCOUNT = data.google_service_account.scheduler.email
+    SES_FROM_EMAIL            = var.email_from
+    SES_SMTP_HOST             = var.ses_smtp_host
+  }
+}
+
+data "google_service_account" "runtime" {
+  account_id = "sapotea-runtime"
+}
+
+data "google_service_account" "scheduler" {
+  account_id = "sapotea-scheduler"
+}
+
+resource "google_cloud_run_v2_service" "server" {
+  name     = "sapotea"
+  location = var.region
+
+  template {
+    service_account = data.google_service_account.runtime.email
+
+    scaling {
+      min_instance_count = 0
+      # Each opens up to 7 database connections.
+      max_instance_count = 3
+    }
+
+    containers {
+      image = var.image
+
+      ports {
+        # HTTP/2 without TLS, which Cloud Run handles.
+        name           = "h2c"
+        container_port = 3000
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "256Mi"
+        }
+        # Request-based billing: no CPU between requests.
+        cpu_idle = true
+      }
+
+      dynamic "env" {
+        for_each = local.settings
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      dynamic "env" {
+        for_each = local.secrets
+        content {
+          name = env.value
+          value_source {
+            secret_key_ref {
+              secret  = "sapotea-${lower(env.value)}"
+              version = "latest"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+# Anyone may visit.
+resource "google_cloud_run_v2_service_iam_member" "public" {
+  name     = google_cloud_run_v2_service.server.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+output "service_url" {
+  value = google_cloud_run_v2_service.server.uri
+}

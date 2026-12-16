@@ -1,0 +1,10 @@
+# cargo deny check advisories sources
+
+[advisories]
+# Unmaintained crates matter when we chose them ourselves.
+unmaintained = "workspace"
+yanked = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

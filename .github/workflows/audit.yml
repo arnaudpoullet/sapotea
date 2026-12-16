@@ -1,0 +1,24 @@
+name: Audit
+
+# Not a required check: a vulnerability found today must not block an unrelated pull request.
+on:
+  pull_request:
+    paths: [Cargo.lock, deny.toml, .github/workflows/audit.yml]
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories sources
