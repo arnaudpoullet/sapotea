@@ -14,6 +14,7 @@
 - **Technical errors never leave the API.** A response carries only an `ErrorCode` from `common`, and the cause goes to the log. The front-ends translate the code into a message for the user. `x-request-id` links a response to its log lines.
 - Read bodies with `JsonBody` and URL ids with `Ids`, never Axum's `Json` and `Path`, whose rejections expose parser messages.
 - Every `error!` and `warn!` names a stable `action`. Background retries add `attempt`, `retryable`, or `outcome`.
+- Every logged error carries a short message that says what failed, the error, and the most relevant identifier. For example, "Failed scraping product" with the product link, or "Failed sending order confirmation email" with the customer ID: `error!(action = "orders.confirm.send_email", customer_id = %id, error = %e, "Failed sending order confirmation email")`.
 - Identifier fields end in `_id`.
 - A request span carries `request_id`, `method`, the matched `route`, and `actor_user_id`. Don't repeat them. Never log the raw URL, because query strings carry tokens.
 - On Cloud Run the request ID is the trace ID from `X-Cloud-Trace-Context`. Validate it, otherwise generate one. Return it as `x-request-id`.
