@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE outbox\n         SET attempts = attempts + 1, next_attempt_at = now() + make_interval(mins => least(60, 2 * (2 ^ least(attempts, 5))::int))\n         WHERE id = (\n             SELECT id FROM outbox\n             WHERE next_attempt_at <= now() AND expires_at > now()\n             ORDER BY next_attempt_at\n             LIMIT 1\n             FOR UPDATE SKIP LOCKED\n         )\n         RETURNING id, kind, recipient, subject, body, attempts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "recipient",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "recipient"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "outbox",
+            "name": "attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "79288f1c3640698b112c6a3c22433749dd8ed80f3a0220fcf26a2a6a1ed13750"
+}

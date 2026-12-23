@@ -1,0 +1,6 @@
+/* Design tokens shared by the three front-ends. */
+@theme {
+  --color-paper: #faf7f2;
+  --color-ink: #2b211d;
+  --color-brand: #a8452e;
+}
