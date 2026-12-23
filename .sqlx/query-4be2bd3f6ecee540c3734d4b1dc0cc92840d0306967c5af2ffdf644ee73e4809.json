@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO outbox (id, kind, recipient, subject, body, expires_at) VALUES ($1, $2, $3, $4, $5, now() + make_interval(mins => $6::int))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4be2bd3f6ecee540c3734d4b1dc0cc92840d0306967c5af2ffdf644ee73e4809"
+}

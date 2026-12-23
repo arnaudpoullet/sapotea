@@ -16,4 +16,4 @@ Formats, crates, the upload component, processing, and the scheduled conversion 
 
 ## Display
 
-Embed the shared `ImageDisplay` struct in responses. Build the `srcset` from `variant_widths` with the shared URL helper, and show the placeholder until the image loads.
+Embed the shared `ImageDisplay` struct in responses. Build the `srcset` from `variant_widths` with the shared URL helper, and show the placeholder until the image loads. Set the `<img>` `width` and `height` attributes from `ImageDisplay` so the browser reserves the space and the page does not shift while the image loads.

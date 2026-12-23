@@ -1,6 +1,7 @@
 //! Emails waiting to be sent. Instances share the work, and the database clock decides what is due.
 
 use sqlx::PgPool;
+use uuid::Uuid;
 
 pub struct NewEmail<'a> {
     pub kind: &'a str,
@@ -11,7 +12,7 @@ pub struct NewEmail<'a> {
 }
 
 pub struct QueuedEmail {
-    pub id: i64,
+    pub id: Uuid,
     pub kind: String,
     pub recipient: String,
     pub subject: String,
@@ -27,7 +28,8 @@ pub struct ExpiredEmail {
 
 pub async fn queue(pool: &PgPool, email: &NewEmail<'_>) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO outbox (kind, recipient, subject, body, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5::int))",
+        "INSERT INTO outbox (id, kind, recipient, subject, body, expires_at) VALUES ($1, $2, $3, $4, $5, now() + make_interval(mins => $6::int))",
+        Uuid::new_v4(),
         email.kind,
         email.recipient,
         email.subject,
@@ -59,7 +61,7 @@ pub async fn claim(pool: &PgPool) -> Result<Option<QueuedEmail>, sqlx::Error> {
     .await
 }
 
-pub async fn delete(pool: &PgPool, id: i64) -> Result<(), sqlx::Error> {
+pub async fn delete(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!("DELETE FROM outbox WHERE id = $1", id).execute(pool).await?;
     Ok(())
 }
