@@ -31,3 +31,5 @@ dist/
 *.tfstate*
 *.tfvars
 *.tfplan
+
+/video/

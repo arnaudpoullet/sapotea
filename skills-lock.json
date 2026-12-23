@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "leptos": {
+      "commit": "7e76370418c652bea0e656b351cdc1644b446fee",
+      "computedHash": "f370f32738c7052920e4842f6373630167edab42f506386233e762e161985ad7",
+      "skillPath": "skills/leptos/SKILL.md",
+      "source": "TerminalSkills/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
