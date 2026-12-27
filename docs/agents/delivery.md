@@ -49,7 +49,7 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 - Give the runtime service account only secret access and the assets bucket.
 - The assets bucket is private, with public access prevention enforced.
 - Use Cloud Run's request-based billing. The CPU stops between requests, so nothing runs in the background.
-- A Cloud Scheduler job posts to `/api/tasks/send-emails` every minute, with an OIDC token from its own service account and `BASE_URL` as the audience. Terraform sets `SCHEDULER_SERVICE_ACCOUNT` itself. It needs no IAM role, because the service is public and checks the token itself.
+- Cloud Scheduler jobs post to `/api/tasks/send-emails` every minute and to `/api/tasks/expire-requests` every 5 minutes, with an OIDC token from their own service account and `BASE_URL` as the audience. Terraform sets `SCHEDULER_SERVICE_ACCOUNT` itself. The account needs no IAM role, because the service is public and checks the token itself.
 - Start Cloud Run at 1 CPU, 256 MiB, 0 to 3 instances. Raise memory first if image processing struggles.
 
 ### First deployment

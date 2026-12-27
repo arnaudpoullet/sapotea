@@ -1,62 +1,13 @@
 mod test_utils;
 
-use axum::body::Body;
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, Request, StatusCode, header};
-use axum::routing::post as post_route;
-use axum::{Json, Router};
+use axum::http::{StatusCode, header};
 use common::model::audit::AuditAction::{PhoneChanged, PhoneReleased, PhoneVerified};
 use common::model::audit::AuditEntry;
 use common::model::auth::{PhoneStatus, PhoneVerification, UpdatePhoneRequest};
 use common::model::error::ErrorCode;
-use common::model::phone::Phone;
 use common::routes::*;
-use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json as value};
-use server::whatsapp::{Settings, WhatsApp};
-use sha2::Sha256;
-use std::sync::{Arc, Mutex};
 use test_utils::*;
-
-type Replies = Arc<Mutex<Vec<Value>>>;
-
-/// An app whose WhatsApp replies go to a server on this machine.
-async fn app_with_whatsapp(support_email: Option<&str>) -> (TestApp, Replies) {
-    async fn receive(State(replies): State<Replies>, Path(id): Path<String>, headers: HeaderMap, Json(reply): Json<Value>) -> StatusCode {
-        if id != "our-id" || headers[header::AUTHORIZATION] != "Bearer token" {
-            return StatusCode::UNAUTHORIZED;
-        }
-        replies.lock().unwrap().push(reply);
-        StatusCode::OK
-    }
-    let replies = Replies::default();
-    let router = Router::new().route("/{id}/messages", post_route(receive)).with_state(replies.clone());
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let api_url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    let mut app = TestApp::new().await;
-    app.services.whatsapp = Some(Arc::new(WhatsApp::new(Settings {
-        api_url,
-        number: Phone::parse("+33100000000").unwrap(),
-        phone_number_id: "our-id".into(),
-        access_token: "token".into(),
-        app_secret: "secret".into(),
-        verify_token: "chosen".into(),
-        support_email: support_email.map(Into::into),
-    })));
-    (app, replies)
-}
-
-fn sign(body: &str, secret: &str) -> String {
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
-    mac.update(body.as_bytes());
-    format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
-}
-
-async fn deliver(app: &TestApp, body: &str, signature: &str) -> StatusCode {
-    let request = Request::post(ABS_WHATSAPP_WEBHOOK).header("X-Hub-Signature-256", signature);
-    app.send(request.body(Body::from(body.to_owned())).unwrap()).await.status()
-}
 
 fn message(from: Option<&str>, text: &str) -> String {
     let mut message = value!({ "from_user_id": "SN.1", "id": "wamid.1", "timestamp": "1", "type": "text", "text": { "body": text } });
@@ -92,7 +43,7 @@ async fn save(app: &TestApp, cookie: &str, phone: &str) {
 /// Takes the replies sent so far, as recipients and texts.
 fn take(replies: &Replies) -> Vec<(String, String)> {
     let field = |value: &Value| value.as_str().unwrap().to_owned();
-    replies.lock().unwrap().drain(..).map(|reply| (field(&reply["to"]), field(&reply["text"]["body"]))).collect()
+    replies.messages.lock().unwrap().drain(..).map(|reply| (field(&reply["to"]), field(&reply["text"]["body"]))).collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -148,7 +99,7 @@ async fn sending_the_whatsapp_message_verifies_the_typed_number() {
         "type": "text",
         "text": { "body": text },
     });
-    assert_eq!(*replies.lock().unwrap(), [reply]);
+    assert_eq!(*replies.messages.lock().unwrap(), [reply]);
 
     // A code works once. Saving the same number is not a change.
     receive(&app, Some("33612345678"), &valid).await;

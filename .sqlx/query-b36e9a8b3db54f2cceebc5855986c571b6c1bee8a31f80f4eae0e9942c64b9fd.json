@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO shoppers (organisation_id, status, country, presentation) VALUES ($1, 'pending', $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b36e9a8b3db54f2cceebc5855986c571b6c1bee8a31f80f4eae0e9942c64b9fd"
+}

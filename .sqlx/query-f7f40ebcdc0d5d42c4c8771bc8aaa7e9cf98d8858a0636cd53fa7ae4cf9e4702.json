@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE organisations SET activated_at = CASE WHEN $2 THEN COALESCE(activated_at, now()) END, preferred = $3 WHERE id = $1 AND kind = 'carrier'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f7f40ebcdc0d5d42c4c8771bc8aaa7e9cf98d8858a0636cd53fa7ae4cf9e4702"
+}

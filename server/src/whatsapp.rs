@@ -1,5 +1,7 @@
 //! Meta's WhatsApp Cloud API. See `docs/agents/whatsapp.md`.
 
+use crate::codes;
+use common::model::enums::Locale;
 use common::model::phone::Phone;
 use common::model::validation::is_valid_email;
 use hmac::{Hmac, KeyInit, Mac};
@@ -8,12 +10,11 @@ use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use std::env;
 use std::time::Duration;
+use uuid::Uuid;
 
 const API_URL: &str = "https://graph.facebook.com/v27.0";
 const TIMEOUT: Duration = Duration::from_secs(10);
 const CODE_PREFIX: &str = "SAP-";
-// Without letters and digits that look alike. 32 of them, so that a random byte picks fairly.
-const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH: usize = 10;
 
 pub struct Settings {
@@ -104,22 +105,48 @@ impl WhatsApp {
 
     /// Free text is only allowed within 24 hours of a message from the user.
     pub async fn reply(&self, to: &Phone, text: &str) -> Result<(), reqwest::Error> {
+        self.post(&Reply {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to,
+            kind: "text",
+            text: ReplyText { body: text },
+        })
+        .await?;
+        Ok(())
+    }
+
+    /// Sends a text that Meta approved, and returns Meta's id for the message. Meta repeats `ours`
+    /// when it reports what became of it.
+    pub async fn send_template(&self, to: &Phone, name: &str, locale: Locale, parameters: &[String], ours: Uuid) -> Result<String, reqwest::Error> {
+        let parameters: Vec<_> = parameters.iter().map(|text| Parameter { kind: "text", text }).collect();
+        let message = TemplateMessage {
+            messaging_product: "whatsapp",
+            recipient_type: "individual",
+            to,
+            kind: "template",
+            template: Template {
+                name,
+                language: Language { code: locale },
+                // Meta refuses a component without parameters.
+                components: if parameters.is_empty() { Vec::new() } else { vec![Component { kind: "body", parameters }] },
+            },
+            biz_opaque_callback_data: ours,
+        };
+        // An accepted message without an id is still accepted.
+        let accepted: Accepted = self.post(&message).await?.json().await.unwrap_or_default();
+        Ok(accepted.messages.into_iter().next().map(|message| message.id).unwrap_or_default())
+    }
+
+    async fn post(&self, message: &impl Serialize) -> Result<reqwest::Response, reqwest::Error> {
         let Settings {
             api_url,
             phone_number_id,
             access_token,
             ..
         } = &self.settings;
-        let body = Reply {
-            messaging_product: "whatsapp",
-            recipient_type: "individual",
-            to,
-            kind: "text",
-            text: ReplyText { body: text },
-        };
-        let request = self.client.post(format!("{api_url}/{phone_number_id}/messages")).bearer_auth(access_token).json(&body);
-        request.send().await?.error_for_status()?;
-        Ok(())
+        let request = self.client.post(format!("{api_url}/{phone_number_id}/messages")).bearer_auth(access_token).json(message);
+        request.send().await?.error_for_status()
     }
 }
 
@@ -138,6 +165,53 @@ struct ReplyText<'a> {
     body: &'a str,
 }
 
+#[derive(Serialize)]
+struct TemplateMessage<'a> {
+    messaging_product: &'a str,
+    recipient_type: &'a str,
+    to: &'a Phone,
+    #[serde(rename = "type")]
+    kind: &'a str,
+    template: Template<'a>,
+    biz_opaque_callback_data: Uuid,
+}
+
+#[derive(Serialize)]
+struct Template<'a> {
+    name: &'a str,
+    language: Language,
+    components: Vec<Component<'a>>,
+}
+
+#[derive(Serialize)]
+struct Language {
+    code: Locale,
+}
+
+#[derive(Serialize)]
+struct Component<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    parameters: Vec<Parameter<'a>>,
+}
+
+#[derive(Serialize)]
+struct Parameter<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    text: &'a str,
+}
+
+#[derive(Deserialize, Default)]
+struct Accepted {
+    messages: Vec<AcceptedMessage>,
+}
+
+#[derive(Deserialize)]
+struct AcceptedMessage {
+    id: String,
+}
+
 fn support_email() -> Option<String> {
     let address = env::var("WHATSAPP_SUPPORT_EMAIL").ok().filter(|address| !address.is_empty());
     let valid = address.filter(|address| is_valid_email(address));
@@ -148,9 +222,7 @@ fn support_email() -> Option<String> {
 }
 
 pub fn new_code() -> String {
-    let random: [u8; CODE_LENGTH] = rand::random();
-    let code: String = random.iter().map(|byte| char::from(CODE_ALPHABET[usize::from(*byte) % CODE_ALPHABET.len()])).collect();
-    format!("{CODE_PREFIX}{code}")
+    format!("{CODE_PREFIX}{}", codes::random::<CODE_LENGTH>())
 }
 
 /// Finds a code anywhere in a message, because people add text around it.
@@ -158,11 +230,11 @@ pub fn find_code(message: &str) -> Option<&str> {
     message.match_indices(CODE_PREFIX).find_map(|(start, _)| {
         let end = start + CODE_PREFIX.len() + CODE_LENGTH;
         let code = message.get(start..end)?;
-        code.bytes().skip(CODE_PREFIX.len()).all(|byte| CODE_ALPHABET.contains(&byte)).then_some(code)
+        code.bytes().skip(CODE_PREFIX.len()).all(|byte| codes::ALPHABET.contains(&byte)).then_some(code)
     })
 }
 
-/// The parts we use of what Meta posts. It also reports deliveries, which have no messages.
+/// The parts we use of what Meta posts.
 #[derive(Deserialize)]
 pub struct Notification {
     #[serde(default)]
@@ -184,6 +256,22 @@ struct Change {
 struct Value {
     #[serde(default)]
     messages: Vec<Message>,
+    /// What became of the messages we sent.
+    #[serde(default)]
+    statuses: Vec<Report>,
+}
+
+#[derive(Deserialize)]
+pub struct Report {
+    /// Meta's id for the message.
+    #[serde(default)]
+    pub id: String,
+    /// `sent`, `delivered`, `read`, `played` or `failed`.
+    #[serde(default)]
+    pub status: String,
+    /// Our own id, sent with the message.
+    #[serde(rename = "biz_opaque_callback_data")]
+    pub ours: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -215,6 +303,10 @@ pub struct Incoming<'a> {
 }
 
 impl Notification {
+    pub fn reports(&self) -> impl Iterator<Item = &Report> {
+        self.entry.iter().flat_map(|entry| &entry.changes).flat_map(|change| &change.value.statuses)
+    }
+
     pub fn messages(&self) -> impl Iterator<Item = Incoming<'_>> {
         let messages = self.entry.iter().flat_map(|entry| &entry.changes).flat_map(|change| &change.value.messages);
         messages.map(|message| Incoming {

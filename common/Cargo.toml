@@ -9,6 +9,7 @@ serde = { workspace = true }
 strum = { workspace = true }
 const_format = { workspace = true }
 uuid = { workspace = true }
+rust_decimal = { workspace = true }
 gloo-net = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 

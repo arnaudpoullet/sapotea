@@ -22,5 +22,39 @@
     "other_number": "Ce numéro n'est pas celui de votre compte Sapotea. Indiquez dans votre compte le numéro de ce téléphone, puis recommencez.",
     "taken": "Ce numéro est déjà vérifié pour un autre compte Sapotea, et un numéro ne sert qu'à un seul compte.",
     "not_yours": "Si ce compte n'est pas le vôtre, répondez à ce message."
+  },
+  "notifications": {
+    "offer_received": {
+      "subject": "Vous avez reçu une offre pour %{product}",
+      "body": "Bonjour %{name},\n\nUn acheteur vous a fait une offre pour : %{product}.\n\nComparez les prix et les délais, par avion ou par bateau, puis choisissez :\n\n%{link}\n\nUne offre est valable 24 heures."
+    },
+    "offer_accepted": {
+      "subject": "Votre offre pour %{product} est acceptée",
+      "body": "Bonjour %{name},\n\nLe client a accepté votre offre pour : %{product}.\n\nN'achetez rien pour l'instant : nous vous préviendrons quand le client aura payé.\n\n%{link}"
+    },
+    "offer_cancelled": {
+      "subject": "Le client a annulé sa demande pour %{product}",
+      "body": "Bonjour %{name},\n\nLe client a annulé sa demande pour : %{product}. Il avait accepté votre offre, mais n'avait pas encore payé.\n\nN'achetez rien. D'autres demandes vous attendent :\n\n%{link}"
+    },
+    "request_reopened": {
+      "subject": "Votre demande pour %{product} est de nouveau ouverte",
+      "body": "Bonjour %{name},\n\nL'acheteur dont vous aviez accepté l'offre pour : %{product} n'est plus disponible. Vous n'avez rien à payer.\n\nVotre demande est de nouveau ouverte, et d'autres acheteurs peuvent vous faire une offre :\n\n%{link}"
+    },
+    "request_expired": {
+      "subject": "Votre demande pour %{product} a expiré",
+      "body": "Bonjour %{name},\n\nVotre demande pour : %{product} a expiré.\n\nVous pouvez la renvoyer en un clic :\n\n%{link}"
+    },
+    "shopper_approved": {
+      "subject": "Vous êtes acheteur sur Sapotea",
+      "body": "Bonjour %{name},\n\nVotre candidature est acceptée. Vous pouvez faire des offres dès maintenant :\n\n%{link}"
+    },
+    "shopper_rejected": {
+      "subject": "Votre candidature d'acheteur",
+      "body": "Bonjour %{name},\n\nNous n'avons pas retenu votre candidature. Vous pouvez la compléter et la renvoyer :\n\n%{link}"
+    },
+    "shopper_suspended": {
+      "subject": "Votre compte d'acheteur est suspendu",
+      "body": "Bonjour %{name},\n\nVotre compte d'acheteur est suspendu : vous ne pouvez plus faire d'offres. Vos propres demandes ne changent pas.\n\n%{link}"
+    }
   }
 }

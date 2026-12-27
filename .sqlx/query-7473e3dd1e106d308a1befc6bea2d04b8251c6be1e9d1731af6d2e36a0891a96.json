@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM outbox WHERE (whatsapp_message_id = NULLIF($1, '') OR id = $2) AND template IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7473e3dd1e106d308a1befc6bea2d04b8251c6be1e9d1731af6d2e36a0891a96"
+}

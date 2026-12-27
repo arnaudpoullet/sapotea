@@ -1,7 +1,8 @@
 //! Offices, warehouses and hubs belong to a carrier. Pickup points belong to none: carriers are linked to them.
 
-use crate::model::access::{Access, Permission, SiteScope};
+use crate::model::access::{Permission, SiteScope};
 use crate::model::enums::{SiteKind, SiteStatus};
+use crate::model::organisation::Membership;
 use crate::model::phone::Phone;
 use crate::model::site::{AdminSite, CarrierName, Site, SiteDetails};
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -9,8 +10,8 @@ use uuid::Uuid;
 
 /// What a member sees: the carrier's own sites and the pickup points it is linked to, within the
 /// member's limit. Only those who manage sites see the ones that are not in use.
-pub async fn visible(pool: &PgPool, organisation_id: Uuid, access: &Access) -> Result<Vec<Site>, sqlx::Error> {
-    let limit = match &access.sites {
+pub async fn visible(pool: &PgPool, membership: &Membership) -> Result<Vec<Site>, sqlx::Error> {
+    let limit = match &membership.access.sites {
         SiteScope::All => None,
         SiteScope::Only(sites) => Some(sites.as_slice()),
     };
@@ -22,9 +23,9 @@ pub async fn visible(pool: &PgPool, organisation_id: Uuid, access: &Access) -> R
              AND ($2::uuid[] IS NULL OR s.id = ANY ($2))
              AND ($3 OR s.status = 'active')
            ORDER BY s.kind, s.name, s.id"#,
-        organisation_id,
+        membership.organisation_id,
         limit,
-        access.allows(Permission::SitesManage),
+        membership.allows(Permission::SitesManage),
     )
     .map(|row| Site {
         id: row.id,
@@ -204,7 +205,7 @@ pub async fn is_shared(executor: impl PgExecutor<'_>, id: Uuid) -> Result<bool, 
 /// Lets a carrier use a pickup point. Returns `false` if the carrier does not exist.
 pub async fn link(executor: impl PgExecutor<'_>, organisation_id: Uuid, id: Uuid) -> Result<bool, sqlx::Error> {
     let result = sqlx::query!(
-        "INSERT INTO carrier_sites (organisation_id, site_id) SELECT id, $2 FROM organisations WHERE id = $1
+        "INSERT INTO carrier_sites (organisation_id, site_id) SELECT id, $2 FROM organisations WHERE id = $1 AND kind = 'carrier'
          ON CONFLICT (organisation_id, site_id) DO UPDATE SET site_id = EXCLUDED.site_id",
         organisation_id,
         id

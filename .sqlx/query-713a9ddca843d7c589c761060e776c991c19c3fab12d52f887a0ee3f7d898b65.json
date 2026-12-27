@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stores (id, name, country, domain, active)\n         SELECT $1, $2, code, $4, $5 FROM countries\n         WHERE code = $3 AND origin AND NOT EXISTS (SELECT 1 FROM stores WHERE country = $3 AND lower(name) = lower($2) AND id <> $1)\n         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, country = EXCLUDED.country, domain = EXCLUDED.domain, active = EXCLUDED.active",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "713a9ddca843d7c589c761060e776c991c19c3fab12d52f887a0ee3f7d898b65"
+}

@@ -4,9 +4,7 @@ use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
 pub async fn all(pool: &PgPool) -> Result<Places, sqlx::Error> {
-    let currencies = sqlx::query_as!(Currency, "SELECT code, decimals, per_euro_micros FROM currencies ORDER BY code")
-        .fetch_all(pool)
-        .await?;
+    let currencies = sqlx::query_as!(Currency, "SELECT code, decimals, per_euro FROM currencies ORDER BY code").fetch_all(pool).await?;
     let countries = sqlx::query_as!(
         Country,
         "SELECT c.code, c.currency, fr.name AS name_fr, en.name AS name_en, c.origin, c.destination
@@ -25,11 +23,11 @@ pub async fn all(pool: &PgPool) -> Result<Places, sqlx::Error> {
 /// which would change what every stored amount means.
 pub async fn save_currency(executor: impl PgExecutor<'_>, currency: &Currency) -> Result<bool, sqlx::Error> {
     let result = sqlx::query!(
-        "INSERT INTO currencies (code, decimals, per_euro_micros) VALUES ($1, $2, $3)
-         ON CONFLICT (code) DO UPDATE SET per_euro_micros = EXCLUDED.per_euro_micros WHERE currencies.decimals = EXCLUDED.decimals",
+        "INSERT INTO currencies (code, decimals, per_euro) VALUES ($1, $2, $3)
+         ON CONFLICT (code) DO UPDATE SET per_euro = EXCLUDED.per_euro WHERE currencies.decimals = EXCLUDED.decimals",
         currency.code,
         currency.decimals,
-        currency.per_euro_micros,
+        currency.per_euro,
     )
     .execute(executor)
     .await?;

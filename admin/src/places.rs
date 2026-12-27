@@ -1,7 +1,8 @@
 use crate::session::error_text;
 use common::client;
 use common::model::error::ErrorCode;
-use common::model::places::{Country, Currency, MICROS, NewCity, Places};
+use common::model::money;
+use common::model::places::{Country, Currency, NewCity, Places};
 use common::routes::{ABS_ADMIN_CITIES, ABS_ADMIN_COUNTRIES, ABS_ADMIN_CURRENCIES, ABS_PLACES};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
@@ -60,7 +61,7 @@ pub fn PlacesPage() -> impl IntoView {
         <h2 class="mt-8 text-xl">"Currencies"</h2>
         <ul class="my-4">
             {move || currencies().into_iter().map(|currency| view! {
-                <li>{format!("{}: 1 euro = {} ({} decimals)", currency.code, currency.per_euro_micros as f64 / MICROS as f64, currency.decimals)}</li>
+                <li>{format!("{}: 1 euro = {} ({} decimals)", currency.code, currency.per_euro.normalize(), currency.decimals)}</li>
             }).collect_view()}
         </ul>
         <CurrencyForm changes/>
@@ -80,11 +81,10 @@ fn CurrencyForm(changes: Changes) -> impl IntoView {
     let (currency, decimals, rate) = (text(), text(), text());
     let save = move |event: SubmitEvent| {
         event.prevent_default();
-        let rate: Option<f64> = rate.get_untracked().trim().replace(',', ".").parse().ok();
         let request = Currency {
             code: code(currency),
             decimals: decimals.get_untracked().trim().parse().unwrap_or(-1),
-            per_euro_micros: (rate.unwrap_or(0.0) * MICROS as f64).round() as i64,
+            per_euro: money::parse(&rate.get_untracked()).unwrap_or_default(),
         };
         changes.run(async move { client::put_empty(ABS_ADMIN_CURRENCIES, &request).await });
     };

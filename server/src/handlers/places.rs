@@ -41,7 +41,7 @@ async fn save_currency(Extension(services): Extension<Services>, Extension(user)
     let saved = places::save_currency(&mut *transaction, &request).await.map_err(|error| fail!("places.save_currency", error))?;
     accepted(saved)?;
     let entry = NewAuditEntry {
-        detail: &format!("{}: {} micros per euro", request.code, request.per_euro_micros),
+        detail: &format!("{}: {} per euro", request.code, request.per_euro),
         ..NewAuditEntry::new(user.id, AuditAction::CurrencySaved)
     };
     audit::commit(transaction, &entry).await?;

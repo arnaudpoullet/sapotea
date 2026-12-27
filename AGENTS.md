@@ -4,7 +4,7 @@ This is the entry point for every coding agent. Detailed instructions live in `d
 
 The project is one Rust binary that serves a REST API, a Leptos SSR front-office, and two Leptos SPAs built by Trunk: a back-office and an admin. The front-office and back-office are installable PWAs.
 
-The six crates, the database, password accounts, social login, and email exist. So do carriers with their team, roles, sites, pickup points and delivery zones, the settings, the audit log, and phone verification with WhatsApp. Requests, offers, payments, transport orders, deliveries, WhatsApp notifications and images are not built yet. Deployment and Terraform are written but have never run.
+The six crates, the database, password accounts, social login, and email exist. So do carriers with their team, roles, sites, pickup points and delivery zones, the settings, the audit log, and phone verification with WhatsApp. So do rate cards, stores, shoppers, requests, offers and their acceptance, and notifications by WhatsApp or email. Payments, orders after acceptance, transport orders, deliveries and images are not built yet. Deployment and Terraform are written but have never run.
 
 The product specification is [plans/sapotea-specification.md](plans/sapotea-specification.md). It covers the business rules, the statuses, the roles, the data model, and what is in or out of the MVP. Most of it is not built yet. Its section 12 lists open questions: ask, do not guess.
 
@@ -38,6 +38,7 @@ The product specification is [plans/sapotea-specification.md](plans/sapotea-spec
 - **SPAs.** A bare `cargo build` or `cargo check` skips `ui`, `backoffice` and `admin`. Check them by name: `cargo check -p backoffice --target wasm32-unknown-unknown`.
 - **API contract.** Request and response types, enums, and route paths live in `common`. Never hardcode a URL in a client or define a body type in a handler.
 - **SQL.** Only `common/src/dal/` contains SQL, and it uses the compile-time-checked sqlx macros.
+- **Money.** Amounts, prices and exchange rates are `rust_decimal::Decimal` everywhere, in units of the currency. Never a float, and never an integer number of cents.
 - **Tests.** Tests are important, but keep only the relevant cases. Combine several assertions in one test rather than writing many small ones. See [Testing](docs/agents/testing.md#what-to-test).
 - **Secrets and personal data.** Never log an email address, a token, or a secret. Never put a secret in git or Terraform state.
 - **Languages.** Every front-office and back-office string exists in French and English. The admin is English only.

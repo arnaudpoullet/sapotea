@@ -2,7 +2,7 @@
 
 use crate::error::ApiError;
 use crate::services::Services;
-use crate::whatsapp::{Incoming, Notification, WhatsApp, find_code};
+use crate::whatsapp::{Incoming, Notification, Report, WhatsApp, find_code};
 use crate::{audit, email, fail, outbox, ratelimit};
 use axum::Router;
 use axum::body::Bytes;
@@ -10,6 +10,7 @@ use axum::extract::{Extension, Query};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
 use common::dal::audit::NewAuditEntry;
+use common::dal::outbox as queue;
 use common::dal::phone_verifications::{self, Outcome};
 use common::model::audit::AuditAction;
 use common::model::error::ErrorCode;
@@ -65,7 +66,26 @@ async fn receive(Extension(services): Extension<Services>, headers: HeaderMap, b
             (None, _) => forward(&services, whatsapp, &message).await?,
         }
     }
+    for report in notification.reports() {
+        follow(&services, report).await?;
+    }
     Ok(StatusCode::OK)
+}
+
+/// A message that did not arrive becomes an email.
+async fn follow(services: &Services, report: &Report) -> Result<(), ApiError> {
+    let ours = report.ours.as_ref().and_then(|id| id.parse().ok());
+    match report.status.as_str() {
+        "failed" => {
+            let failed = queue::fall_back(&services.pool, Some(&report.id), ours).await.map_err(|error| fail!("whatsapp.follow.failed", error))?;
+            if failed {
+                tracing::warn!(action = "whatsapp.follow", "a WhatsApp message failed: sending the email");
+            }
+        }
+        "delivered" | "read" | "played" => queue::delivered(&services.pool, &report.id, ours).await.map_err(|error| fail!("whatsapp.follow.delivered", error))?,
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Emails support what someone wrote. Nobody would read it otherwise.

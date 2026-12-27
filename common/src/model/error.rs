@@ -13,6 +13,10 @@ pub enum ErrorCode {
     InvalidPassword,
     /// Usually written without its country code.
     InvalidPhone,
+    /// The account has no phone number, and this needs one.
+    PhoneRequired,
+    /// The link does not lead to the chosen store.
+    InvalidUrl,
     /// A form holds a value that its rules forbid.
     InvalidValue,
     InvalidCredentials,
@@ -24,6 +28,14 @@ pub enum ErrorCode {
     Forbidden,
     NotFound,
     AlreadyMember,
+    /// The shopper already has a live offer for this request.
+    OfferExists,
+    /// The customer has as many open requests as the settings allow.
+    TooManyOpenRequests,
+    /// The shopper asks for less than the items cost.
+    OfferTooLow,
+    /// No carrier has a price for this parcel.
+    NoCarrier,
     /// Someone changed it since the client loaded it.
     Outdated,
     SocialLoginFailed,

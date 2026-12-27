@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.shopper_id FROM offers o JOIN offer_options p ON p.offer_id = o.id WHERE p.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shopper_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "offers",
+            "name": "shopper_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2609812fd7a8d19e89287a7d2a89adcefa7d33fffb731947d685f63d211609bc"
+}

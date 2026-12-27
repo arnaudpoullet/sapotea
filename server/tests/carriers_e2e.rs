@@ -21,8 +21,8 @@ fn zone(city_id: Uuid, mode: DeliveryMode, lead_days_min: i32, lead_days_max: i3
     }
 }
 
-async fn offered(app: &TestApp, city: Uuid, mode: DeliveryMode) -> Vec<(String, i32, i32)> {
-    let options = serving(&app.services.pool, city, mode).await.unwrap();
+async fn offered(app: &TestApp, city: Uuid, mode: DeliveryMode, point: Option<Uuid>) -> Vec<(String, i32, i32)> {
+    let options = serving(&app.services.pool, city, mode, point).await.unwrap();
     options.into_iter().map(|option| (option.name, option.lead_days_min, option.lead_days_max)).collect()
 }
 
@@ -43,11 +43,11 @@ async fn customers_are_only_offered_carriers_that_serve_them() {
             assert_status(&post(&app, &abs_delivery_zones(carrier.id), &carrier.owner, zone).await, StatusCode::NO_CONTENT);
         }
     }
-    assert!(offered(&app, dakar, Home).await.is_empty());
+    assert!(offered(&app, dakar, Home, None).await.is_empty());
 
     activate(&app, &admin, acme.id, false).await;
     activate(&app, &admin, globex.id, true).await;
-    assert_eq!(offered(&app, dakar, Home).await, [("Globex".into(), 3, 4), ("Acme".into(), 5, 8)]);
+    assert_eq!(offered(&app, dakar, Home, None).await, [("Globex".into(), 3, 4), ("Acme".into(), 5, 8)]);
     let list: Vec<OrganisationSummary> = json(app.get(ABS_ADMIN_ORGANISATIONS, Some(&admin)).await).await;
     assert_eq!(list.iter().map(|carrier| (carrier.active, carrier.preferred)).collect::<Vec<_>>(), [(true, false), (true, true)]);
 
@@ -55,11 +55,13 @@ async fn customers_are_only_offered_carriers_that_serve_them() {
     let kiosk_details = site(SiteKind::PickupPoint, "Kiosk", dakar);
     let suggestion = post(&app, &abs_sites(globex.id), &globex.owner, &kiosk_details).await;
     let kiosk: Uuid = serde_json::from_str(&text(suggestion).await).unwrap();
-    assert!(offered(&app, dakar, PickupPoint).await.is_empty());
+    assert!(offered(&app, dakar, PickupPoint, Some(kiosk)).await.is_empty());
     assert_status(&put(&app, &abs_site_approval(kiosk), &admin, &kiosk_details).await, StatusCode::NO_CONTENT);
-    assert_eq!(offered(&app, dakar, PickupPoint).await, [("Globex".into(), 2, 2)]);
+    assert_eq!(offered(&app, dakar, PickupPoint, Some(kiosk)).await, [("Globex".into(), 2, 2)]);
+    // Another pickup point is not theirs.
+    assert!(offered(&app, dakar, PickupPoint, Some(Uuid::new_v4())).await.is_empty());
     assert_status(&put(&app, &abs_admin_site_active(kiosk), &admin, &Active { active: false }).await, StatusCode::NO_CONTENT);
-    assert!(offered(&app, dakar, PickupPoint).await.is_empty());
+    assert!(offered(&app, dakar, PickupPoint, Some(kiosk)).await.is_empty());
 
     for refused in [zone(dakar, Home, 8, 5), zone(dakar, Home, -1, 5), zone(dakar, Home, 1, 366), zone(Uuid::new_v4(), Home, 1, 2)] {
         assert_error(
@@ -82,7 +84,7 @@ async fn customers_are_only_offered_carriers_that_serve_them() {
     assert_status(&delete(&app, &removed, &acme.owner).await, StatusCode::NO_CONTENT);
     assert_status(&delete(&app, &removed, &acme.owner).await, StatusCode::NOT_FOUND);
     assert_eq!(zones().await, [faster]);
-    assert_eq!(offered(&app, dakar, PickupPoint).await, []);
+    assert_eq!(offered(&app, dakar, PickupPoint, Some(kiosk)).await, []);
 
     for (email, role, change) in [("ops@example.com", Operations, StatusCode::NO_CONTENT), ("money@example.com", Finance, StatusCode::FORBIDDEN)] {
         assert_status(&post(&app, &abs_invitations(acme.id), &acme.owner, &invite_as(email, &[role])).await, StatusCode::ACCEPTED);

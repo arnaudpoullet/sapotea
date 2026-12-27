@@ -3,7 +3,7 @@ use crate::auth::token::now_secs;
 use crate::error::{ApiError, Ids};
 use crate::fail;
 use crate::services::Services;
-use app::paths::Page;
+use app::paths::{Page, login_from};
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Extension, Query};
 use axum::http::HeaderMap;
@@ -141,10 +141,16 @@ async fn sign_in(services: &Services, attempt: &Attempt, code: &str) -> Result<C
 /// The page the user came from: a SPA shows its login form at any URL.
 fn login_page(next: &str, locale: Locale) -> String {
     let in_spa = [BACKOFFICE_MOUNT, ADMIN_MOUNT].iter().any(|mount| next.strip_prefix(mount).is_some_and(|rest| rest.starts_with('/')));
-    if in_spa { next.to_owned() } else { Page::Login.path(locale.into()).to_owned() }
+    let is_home = !next.trim_matches('/').contains('/');
+    match (in_spa, is_home) {
+        (true, _) => next.to_owned(),
+        (false, true) => Page::Login.path(locale.into()).to_owned(),
+        (false, false) => login_from(next, locale.into()),
+    }
 }
 
 /// The page translates the code.
 fn refused(page: &str, code: ErrorCode) -> Redirect {
-    Redirect::to(&format!("{page}?{QUERY_LOGIN_ERROR}={}", code.as_ref()))
+    let separator = if page.contains('?') { '&' } else { '?' };
+    Redirect::to(&format!("{page}{separator}{QUERY_LOGIN_ERROR}={}", code.as_ref()))
 }

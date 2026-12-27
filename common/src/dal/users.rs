@@ -169,6 +169,47 @@ pub async fn release_phone(executor: impl PgExecutor<'_>, phone: &Phone) -> Resu
     .await
 }
 
+pub struct Contact {
+    pub email: String,
+    pub first_name: String,
+    pub locale: Locale,
+}
+
+pub async fn contact(executor: impl PgExecutor<'_>, user_id: Uuid) -> Result<Option<Contact>, sqlx::Error> {
+    sqlx::query_as!(
+        Contact,
+        r#"SELECT email, first_name, locale AS "locale: Locale" FROM users WHERE id = $1 AND suspended_at IS NULL"#,
+        user_id
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// Whether someone is an admin, and whether they are suspended.
+pub struct Standing {
+    pub admin: bool,
+    pub suspended: bool,
+}
+
+/// Locks the account until the transaction ends.
+pub async fn lock_standing(executor: impl PgExecutor<'_>, user_id: Uuid) -> Result<Option<Standing>, sqlx::Error> {
+    sqlx::query_as!(
+        Standing,
+        r#"SELECT admin, suspended_at IS NOT NULL AS "suspended!" FROM users WHERE id = $1 FOR NO KEY UPDATE"#,
+        user_id
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// Suspending takes effect at once, on open sessions too.
+pub async fn set_suspended(executor: impl PgExecutor<'_>, user_id: Uuid, suspended: bool) -> Result<(), sqlx::Error> {
+    sqlx::query!("UPDATE users SET suspended_at = CASE WHEN $2 THEN now() END WHERE id = $1", user_id, suspended)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
 /// The user's number, and whether it is verified.
 pub async fn phone(executor: impl PgExecutor<'_>, user_id: Uuid) -> Result<(Option<Phone>, bool), sqlx::Error> {
     let row = sqlx::query!(r#"SELECT phone AS "phone: Phone", phone_verified_at IS NOT NULL AS "verified!" FROM users WHERE id = $1"#, user_id)

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO goods_types (id, active) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET active = EXCLUDED.active",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "58df64ee22c76a91f7d8a05ae370333f9394831b707e604423f4235de893e479"
+}

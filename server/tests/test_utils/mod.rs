@@ -1,32 +1,47 @@
 #![allow(dead_code)] // Each test binary uses a part of this module.
 
 use axum::body::Body;
-use axum::http::{Method, Request, StatusCode, header};
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum::routing::post as post_route;
+use axum::{Json, Router};
 use axum_extra::extract::cookie::Key;
 use common::dal::users::{self, NewUser};
 use common::model::access::{Access, SiteScope};
-use common::model::enums::{Locale, OrganisationRole, SiteKind};
+use common::model::carrier::{CarrierStatus, DeliveryZone};
+use common::model::enums::{DeliveryMode, Locale, OrganisationRole, RateMethod, ShopperStatus, SiteKind, TransportMode};
 use common::model::error::{ErrorCode, ErrorResponse};
+use common::model::offer::NewOffer;
 use common::model::organisation::{BackofficeMe, CreateOrganisationRequest, InviteMemberRequest, InviteRequest, Team};
 use common::model::phone::Phone;
 use common::model::places::{NewCity, Places};
+use common::model::pricing::{Catalogue, RateCardDetails, RateRule};
+use common::model::request::{Address, Destination, NewRequest, Position};
+use common::model::shopper::{Shopper, ShopperApplication, ShopperDecision};
 use common::model::site::SiteDetails;
+use common::model::store::Store;
 use common::routes::*;
+use hmac::{Hmac, KeyInit, Mac};
 use http_body_util::BodyExt;
 use leptos::prelude::LeptosOptions;
+use rust_decimal::{Decimal, dec};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::{Value, json as value};
 use server::auth::session::{self, Claims};
 use server::db::MIGRATOR;
 use server::email::{Email, Mailer};
 use server::outbox::deliver_due;
 use server::router::build_router;
 use server::services::Services;
+use server::whatsapp::{Settings, WhatsApp};
+use sha2::Sha256;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -180,6 +195,56 @@ pub fn token_in(email: &Email) -> String {
 #[track_caller]
 pub fn assert_status(response: &Response, status: StatusCode) {
     assert_eq!(response.status(), status);
+}
+
+/// What the fake Meta server received, and whether it accepts more.
+#[derive(Clone, Default)]
+pub struct Replies {
+    pub messages: Arc<Mutex<Vec<Value>>>,
+    pub refuses: Arc<AtomicBool>,
+}
+
+/// An app whose WhatsApp messages go to a server on this machine. Ids count from `wamid.1`.
+pub async fn app_with_whatsapp(support_email: Option<&str>) -> (TestApp, Replies) {
+    async fn receive(State(replies): State<Replies>, Path(id): Path<String>, headers: HeaderMap, Json(reply): Json<Value>) -> Response {
+        if id != "our-id" || headers[header::AUTHORIZATION] != "Bearer token" {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        if replies.refuses.load(Ordering::Relaxed) {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        let mut messages = replies.messages.lock().unwrap();
+        messages.push(reply);
+        Json(value!({ "messages": [{ "id": format!("wamid.{}", messages.len()) }] })).into_response()
+    }
+    let replies = Replies::default();
+    let router = Router::new().route("/{id}/messages", post_route(receive)).with_state(replies.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut app = TestApp::new().await;
+    app.services.whatsapp = Some(Arc::new(WhatsApp::new(Settings {
+        api_url,
+        number: Phone::parse("+33100000000").unwrap(),
+        phone_number_id: "our-id".into(),
+        access_token: "token".into(),
+        app_secret: "secret".into(),
+        verify_token: "chosen".into(),
+        support_email: support_email.map(Into::into),
+    })));
+    (app, replies)
+}
+
+pub fn sign(body: &str, secret: &str) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
+    mac.update(body.as_bytes());
+    format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
+}
+
+/// Posts a notification to our webhook, as Meta does.
+pub async fn deliver(app: &TestApp, body: &str, signature: &str) -> StatusCode {
+    let request = Request::post(ABS_WHATSAPP_WEBHOOK).header("X-Hub-Signature-256", signature);
+    app.send(request.body(Body::from(body.to_owned())).unwrap()).await.status()
 }
 
 /// Creates a confirmed user and returns their session cookie.
@@ -336,6 +401,193 @@ pub async fn carriers(app: &TestApp) -> Carriers {
         acme: created.pop().unwrap(),
         globex,
         dakar: places.cities[0].id,
+    }
+}
+
+/// From France to Senegal, at one price per kilogram, since 1970.
+pub fn rate_card(mode: TransportMode, price: Decimal) -> RateCardDetails {
+    let (lead_days_min, lead_days_max) = match mode {
+        TransportMode::Air => (2, 4),
+        TransportMode::Sea => (30, 45),
+    };
+    RateCardDetails {
+        origin: "FR".into(),
+        destination: "SN".into(),
+        mode,
+        currency: "EUR".into(),
+        valid_from: 0,
+        valid_until: None,
+        lead_days_min,
+        lead_days_max,
+        rules: vec![RateRule {
+            goods_type_id: None,
+            max_weight_g: None,
+            max_side_mm: None,
+            method: RateMethod::Weight,
+            price,
+            divisor: None,
+            minimum: Decimal::ZERO,
+            round_up_to_g: 1,
+        }],
+        surcharges: Vec::new(),
+    }
+}
+
+pub async fn store(app: &TestApp, admin: &str) -> Store {
+    let store = Store {
+        id: Uuid::new_v4(),
+        name: "Shop".into(),
+        country: "FR".into(),
+        domain: "shop.example".into(),
+        active: true,
+    };
+    assert_status(&put(app, ABS_ADMIN_STORES, admin, &store).await, StatusCode::NO_CONTENT);
+    store
+}
+
+/// Activates a carrier that delivers in a city, in 1 to 2 days after the parcel's arrival.
+pub async fn serve(app: &TestApp, admin: &str, carrier: &Carrier, city_id: Uuid, mode: DeliveryMode) {
+    let zone = DeliveryZone {
+        city_id,
+        mode,
+        lead_days_min: 1,
+        lead_days_max: 2,
+    };
+    assert_status(&post(app, &abs_delivery_zones(carrier.id), &carrier.owner, &zone).await, StatusCode::NO_CONTENT);
+    let status = CarrierStatus { active: true, preferred: false };
+    assert_status(&put(app, &abs_carrier_status(carrier.id), admin, &status).await, StatusCode::NO_CONTENT);
+}
+
+/// An approved pickup point that a carrier uses.
+pub async fn pickup_point(app: &TestApp, admin: &str, carrier: &Carrier, city: Uuid) -> Uuid {
+    let details = site(SiteKind::PickupPoint, "Kiosk", city);
+    let suggestion = post(app, &abs_sites(carrier.id), &carrier.owner, &details).await;
+    let id: Uuid = serde_json::from_str(&text(suggestion).await).unwrap();
+    assert_status(&put(app, &abs_site_approval(id), admin, &details).await, StatusCode::NO_CONTENT);
+    id
+}
+
+/// A shopper organisation.
+pub struct Buyer {
+    pub id: Uuid,
+    /// The owner's cookie.
+    pub owner: String,
+}
+
+pub async fn user_id(app: &TestApp, email: &str) -> Uuid {
+    users::find_by_email(&app.services.pool, email).await.unwrap().unwrap().id
+}
+
+pub async fn decide(app: &TestApp, admin: &str, shopper: Uuid, status: ShopperStatus) -> Response {
+    let shoppers: Vec<Shopper> = json(app.get(ABS_ADMIN_SHOPPERS, Some(admin)).await).await;
+    let application = shoppers.into_iter().find(|listed| listed.organisation_id == shopper).unwrap().application;
+    put(app, &abs_shopper_status(shopper), admin, &ShopperDecision { status, application }).await
+}
+
+/// Applies and is approved.
+pub async fn approve(app: &TestApp, admin: &str, owner: String) -> Buyer {
+    let application = ShopperApplication {
+        country: "FR".into(),
+        presentation: "I live near the shops.".into(),
+    };
+    assert_status(&post(app, ABS_SHOPPER_APPLICATION, &owner, &application).await, StatusCode::NO_CONTENT);
+    let id = me(app, &owner).await.own_shopper().unwrap().organisation_id;
+    assert_status(&decide(app, admin, id, ShopperStatus::Approved).await, StatusCode::NO_CONTENT);
+    Buyer { id, owner }
+}
+
+pub async fn approve_shopper(app: &TestApp, admin: &str, email: &str) -> Buyer {
+    let owner = user(app, email).await;
+    approve(app, admin, owner).await
+}
+
+/// Joins a shopper organisation, and returns their cookie.
+pub async fn associate(app: &TestApp, shopper: &Buyer, email: &str) -> String {
+    let invited = post(app, &abs_invitations(shopper.id), &shopper.owner, &invite_as(email, &[OrganisationRole::Associate])).await;
+    assert_status(&invited, StatusCode::ACCEPTED);
+    let cookie = user(app, email).await;
+    let invitation = me(app, &cookie).await.invitations[0].id;
+    assert_status(&post(app, &abs_accept_invitation(invitation), &cookie, &()).await, StatusCode::NO_CONTENT);
+    cookie
+}
+
+/// Everything that an offer needs. Acme delivers by air and sea, Globex by air only.
+pub struct Market {
+    pub admin: String,
+    pub acme: Carrier,
+    pub globex: Carrier,
+    pub dakar: Uuid,
+    pub customer: String,
+    pub shopper: Buyer,
+    pub request: NewRequest,
+    /// 80 euros for two items at 35, weighing 2 kg together.
+    pub offer: NewOffer,
+}
+
+pub async fn market(app: &TestApp) -> Market {
+    let Carriers { admin, acme, globex, dakar } = carriers(app).await;
+    let cards = [
+        (&acme, rate_card(TransportMode::Air, dec!(10))),
+        (&acme, rate_card(TransportMode::Sea, dec!(2))),
+        (&globex, rate_card(TransportMode::Air, dec!(12))),
+    ];
+    for (carrier, card) in cards {
+        assert_status(&post(app, &abs_admin_rate_cards(carrier.id), &admin, &card).await, StatusCode::CREATED);
+    }
+    for carrier in [&acme, &globex] {
+        serve(app, &admin, carrier, dakar, DeliveryMode::Home).await;
+    }
+    let shop = store(app, &admin).await;
+    let catalogue: Catalogue = json(app.get(ABS_CATALOGUE, None).await).await;
+    let customer = user(app, "ada@example.com").await;
+    let shopper = approve_shopper(app, &admin, "shopper@example.com").await;
+    Market {
+        admin,
+        acme,
+        globex,
+        dakar,
+        customer,
+        shopper,
+        request: request(shop.id, home(dakar)),
+        offer: NewOffer {
+            price: dec!(80),
+            item_price: dec!(35),
+            goods_type_id: catalogue.goods_types[0].id,
+            package_size_id: catalogue.package_sizes[0].id,
+            weight_g: 2000,
+        },
+    }
+}
+
+/// Opens the market's request.
+pub async fn ask(app: &TestApp, market: &Market) -> Uuid {
+    let created = post(app, ABS_REQUESTS, &market.customer, &market.request).await;
+    assert_status(&created, StatusCode::CREATED);
+    serde_json::from_str(&text(created).await).unwrap()
+}
+
+pub fn home(city_id: Uuid) -> Destination {
+    Destination::Home(Address {
+        city_id,
+        district: "Plateau".into(),
+        description: "Blue door, second floor".into(),
+        landmarks: "Behind the market".into(),
+        position: Some(Position {
+            latitude_e6: 14_716_677,
+            longitude_e6: -17_467_686,
+        }),
+        phone: Phone::parse("+221771234567").unwrap(),
+    })
+}
+
+pub fn request(store_id: Uuid, destination: Destination) -> NewRequest {
+    NewRequest {
+        store_id,
+        url: "https://www.shop.example/shoes".into(),
+        product: "Running shoes".into(),
+        variant: "Size 42, black".into(),
+        quantity: 2,
+        destination,
     }
 }
 

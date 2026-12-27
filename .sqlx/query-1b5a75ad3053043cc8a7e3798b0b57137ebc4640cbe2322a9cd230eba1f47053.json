@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"taken!\" FROM organisations\n           WHERE kind = 'shopper' AND (lower(name) = lower($1) OR starts_with(lower(name), lower($1) || ' '))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1b5a75ad3053043cc8a7e3798b0b57137ebc4640cbe2322a9cd230eba1f47053"
+}

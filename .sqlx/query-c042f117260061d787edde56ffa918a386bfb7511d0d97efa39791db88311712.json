@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO surcharges (rate_card_id, position, name, kind, amount, delivery_mode, city_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        {
+          "Custom": {
+            "name": "surcharge_kind",
+            "kind": {
+              "Enum": [
+                "fixed",
+                "percent",
+                "per_kg"
+              ]
+            }
+          }
+        },
+        "Numeric",
+        {
+          "Custom": {
+            "name": "delivery_mode",
+            "kind": {
+              "Enum": [
+                "home",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c042f117260061d787edde56ffa918a386bfb7511d0d97efa39791db88311712"
+}

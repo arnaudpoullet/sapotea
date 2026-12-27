@@ -1,0 +1,21 @@
+{
+  "title": "Tarifs",
+  "hint": "La première règle qui convient à un colis donne son prix. Contactez Sapotea pour les modifier.",
+  "none": "Aucun tarif pour le moment. Sans tarif, les clients ne voient pas votre organisation.",
+  "air": "avion",
+  "sea": "bateau",
+  "any_goods": "Toutes marchandises",
+  "flat": "par colis",
+  "weight": "par kg",
+  "volumetric_weight": "par kg volumétrique",
+  "greater_weight": "par kg, réel ou volumétrique, le plus élevé",
+  "volume": "par m³",
+  "up_to": "jusqu'à",
+  "minimum": "minimum",
+  "rounded": "poids arrondi par tranches de",
+  "current": "S'applique actuellement",
+  "upcoming": "À venir",
+  "past": "Ne s'applique plus",
+  "from": "à partir du",
+  "until": "jusqu'au"
+}

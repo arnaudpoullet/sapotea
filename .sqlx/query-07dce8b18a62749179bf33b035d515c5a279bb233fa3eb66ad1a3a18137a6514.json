@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE outbox SET whatsapp_message_id = $2, next_attempt_at = 'infinity' WHERE id = $1 AND template IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "07dce8b18a62749179bf33b035d515c5a279bb233fa3eb66ad1a3a18137a6514"
+}

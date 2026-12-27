@@ -1,6 +1,6 @@
 # WhatsApp
 
-We use Meta's WhatsApp Cloud API. Today it verifies phone numbers, and forwards what people write to us. It is optional: without configuration, nobody is offered verification.
+We use Meta's WhatsApp Cloud API. It verifies phone numbers, sends notifications to verified ones, and forwards what people write to us. It is optional: without configuration, nobody is offered verification and every notification is an email.
 
 ## How a number is verified
 
@@ -16,6 +16,29 @@ We use Meta's WhatsApp Cloud API. Today it verifies phone numbers, and forwards 
 - The reply after a verification names the account, in case someone was tricked into verifying their number for another person's account.
 - After confirming their email address, a user's first login leads to the account page, with a "Later" link. Later logins don't ask.
 - Meta leaves out the sender's number for some people who have a WhatsApp username. They can't verify this way, and keep getting emails.
+
+## Notifications
+
+`notifications::queue` stores each one as an email, with the template that may replace it. The outbox picks when it sends: WhatsApp if it is configured and the number is verified at that moment, otherwise the email.
+
+- If Meta refuses the message, or reports later that it failed, the email is sent instead.
+- A message that Meta accepted but never reports on is not sent again by email.
+- Account emails, such as a password reset, never go to WhatsApp.
+
+Each template needs Meta's approval, in French (`fr`) and English (`en`), in the category "Utility". The name is the one in `notifications.rs`, and `{{1}}` is the product:
+
+| Name | French | English |
+|---|---|---|
+| `offer_received` | Vous avez reçu une offre pour votre demande : {{1}}. Ouvrez « Mes demandes » sur Sapotea pour comparer les prix. | You received an offer for your request: {{1}}. Open "My requests" on Sapotea to compare the prices. |
+| `offer_accepted` | Le client a accepté votre offre pour : {{1}}. N'achetez rien avant notre prochain message : le client doit d'abord payer. | The customer accepted your offer for: {{1}}. Don't buy anything until our next message: the customer has to pay first. |
+| `offer_cancelled` | Le client a annulé sa demande : {{1}}. N'achetez rien. Votre offre n'est plus valable. | The customer cancelled their request: {{1}}. Don't buy anything. Your offer is no longer valid. |
+| `request_reopened` | L'acheteur choisi pour votre demande n'est plus disponible : {{1}}. Vous n'avez rien à payer. Votre demande est de nouveau ouverte sur Sapotea. | The shopper you chose for your request is no longer available: {{1}}. You have nothing to pay. Your request is open again on Sapotea. |
+| `request_expired` | Votre demande a expiré : {{1}}. Vous pouvez la renvoyer depuis « Mes demandes » sur Sapotea. | Your request has expired: {{1}}. You can send it again from "My requests" on Sapotea. |
+| `shopper_approved` | Votre candidature d'acheteur est acceptée. Vous pouvez faire des offres sur Sapotea. | Your application as a shopper is accepted. You can make offers on Sapotea. |
+| `shopper_rejected` | Nous n'avons pas retenu votre candidature d'acheteur. Vous pouvez la compléter et la renvoyer sur Sapotea. | We did not accept your application as a shopper. You can complete it and send it again on Sapotea. |
+| `shopper_suspended` | Votre compte d'acheteur Sapotea est suspendu : vous ne pouvez plus faire d'offres. | Your Sapotea shopper account is suspended: you can no longer make offers. |
+
+Until a template is approved, Meta refuses it and the email goes out.
 
 ## Other messages
 
@@ -41,7 +64,8 @@ A person does this once:
 1. On developers.facebook.com, create a business app with the WhatsApp product, and add a phone number that no WhatsApp account uses.
 2. In Meta's business settings, create a system user with access to the app and the WhatsApp account, and generate a token that doesn't expire, with the permission `whatsapp_business_messaging`.
 3. Set the variables below. On Cloud Run, add a value to each `sapotea-whatsapp_*` secret, then set the GitHub variable `WHATSAPP_ENABLED` to `true` and deploy.
-4. In the app's WhatsApp configuration, set the webhook to `<BASE_URL>/api/webhooks/whatsapp` with the verify token, and subscribe to `messages`. The server must already run with the variables: Meta checks it at once.
+4. Submit the templates of [Notifications](#notifications) in WhatsApp Manager.
+5. In the app's WhatsApp configuration, set the webhook to `<BASE_URL>/api/webhooks/whatsapp` with the verify token, and subscribe to `messages`. The server must already run with the variables: Meta checks it at once.
 
 | Variable | Value |
 |---|---|
@@ -54,4 +78,4 @@ A person does this once:
 
 If only some of the first five are set, the server starts without WhatsApp and logs an error that names the missing ones.
 
-Meta can't reach `localhost`. The tests in `server/tests/whatsapp_e2e.rs` sign their own messages and use a fake Meta server.
+Meta can't reach `localhost`. The tests in `server/tests/whatsapp_e2e.rs` and `notifications_e2e.rs` sign their own messages and use a fake Meta server.

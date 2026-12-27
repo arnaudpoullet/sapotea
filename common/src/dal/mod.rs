@@ -1,11 +1,16 @@
 pub mod audit;
 pub mod carriers;
+pub mod offers;
 pub mod organisations;
 pub mod outbox;
 pub mod phone_verifications;
 pub mod places;
+pub mod pricing;
 pub mod rate_limits;
+pub mod requests;
 pub mod settings;
+pub mod shoppers;
 pub mod sites;
 pub mod social_logins;
+pub mod stores;
 pub mod users;

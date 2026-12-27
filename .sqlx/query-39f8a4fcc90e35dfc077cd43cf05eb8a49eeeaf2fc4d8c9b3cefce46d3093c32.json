@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE offers o SET status = 'accepted'\n         FROM offer_options p, shoppers s\n         WHERE p.id = $2 AND p.offer_id = o.id AND s.organisation_id = o.shopper_id\n           AND o.request_id = $1 AND o.status = 'live' AND o.expires_at > now() AND s.status = 'approved'\n         RETURNING o.shopper_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shopper_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "offers",
+            "name": "shopper_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "39f8a4fcc90e35dfc077cd43cf05eb8a49eeeaf2fc4d8c9b3cefce46d3093c32"
+}

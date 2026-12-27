@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT goods_type_id, max_weight_g, max_side_mm, method AS \"method: RateMethod\", price, divisor, minimum, round_up_to_g\n           FROM rate_rules WHERE rate_card_id = $1 ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "goods_type_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rate_rules",
+            "name": "goods_type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "max_weight_g",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rate_rules",
+            "name": "max_weight_g"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max_side_mm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rate_rules",
+            "name": "max_side_mm"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "method: RateMethod",
+        "type_info": {
+          "Custom": {
+            "name": "rate_method",
+            "kind": {
+              "Enum": [
+                "flat",
+                "weight",
+                "volumetric_weight",
+                "greater_weight",
+                "volume"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "rate_rules",
+            "name": "method"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "price",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "rate_rules",
+            "name": "price"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "divisor",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rate_rules",
+            "name": "divisor"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "minimum",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "rate_rules",
+            "name": "minimum"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "round_up_to_g",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rate_rules",
+            "name": "round_up_to_g"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "9a6889cf71cb0efb42fbd736bbac67701ccb787d6b169ea7640884aa88017572"
+}

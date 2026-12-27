@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE offers SET status = 'withdrawn' WHERE id = $1 AND status = 'live'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54ffc54d1dc98a2f07a1978450a89fe931bc2066e5c32b19f40ff53ae3864b54"
+}

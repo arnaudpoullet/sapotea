@@ -1,0 +1,279 @@
+use crate::model::enums::{DeliveryMode, RequestStatus};
+use crate::model::phone::Phone;
+use crate::model::request::{Address, AdminRequest, AdminRequestDetail, Destination, NewRequest, OpenRequest, Position, Request, RequestEvent};
+use sqlx::{PgConnection, PgExecutor};
+use uuid::Uuid;
+
+struct Row {
+    id: Uuid,
+    reference: String,
+    status: RequestStatus,
+    status_since: i64,
+    open_until: i64,
+    created_at: i64,
+    store_id: Uuid,
+    store: String,
+    url: String,
+    product: String,
+    variant: String,
+    quantity: i32,
+    city_id: Uuid,
+    city: String,
+    pickup_point_id: Option<Uuid>,
+    pickup_point: Option<String>,
+    resubmitted_as: Option<Uuid>,
+    district: Option<String>,
+    description: Option<String>,
+    landmarks: Option<String>,
+    latitude_e6: Option<i32>,
+    longitude_e6: Option<i32>,
+    phone: Option<Phone>,
+}
+
+impl TryFrom<Row> for Request {
+    type Error = sqlx::Error;
+
+    fn try_from(row: Row) -> Result<Self, sqlx::Error> {
+        let destination = match (row.pickup_point_id, row.district, row.description, row.landmarks, row.phone) {
+            (Some(id), ..) => Destination::PickupPoint(id),
+            (None, Some(district), Some(description), Some(landmarks), Some(phone)) => Destination::Home(Address {
+                city_id: row.city_id,
+                district,
+                description,
+                landmarks,
+                position: row.latitude_e6.zip(row.longitude_e6).map(|(latitude_e6, longitude_e6)| Position { latitude_e6, longitude_e6 }),
+                phone,
+            }),
+            // A constraint of the table forbids it.
+            _ => return Err(sqlx::Error::Decode("a request has no destination".into())),
+        };
+        Ok(Self {
+            id: row.id,
+            reference: row.reference,
+            status: row.status,
+            status_since: row.status_since,
+            open_until: row.open_until,
+            created_at: row.created_at,
+            store: row.store,
+            city: row.city,
+            pickup_point: row.pickup_point,
+            resubmitted_as: row.resubmitted_as,
+            details: NewRequest {
+                store_id: row.store_id,
+                url: row.url,
+                product: row.product,
+                variant: row.variant,
+                quantity: row.quantity,
+                destination,
+            },
+        })
+    }
+}
+
+/// Requests of one customer or of all, or only one of them. Newest first.
+async fn select(executor: impl PgExecutor<'_>, customer_id: Option<Uuid>, id: Option<Uuid>) -> Result<Vec<Request>, sqlx::Error> {
+    let rows = sqlx::query_as!(
+        Row,
+        r#"SELECT r.id, r.reference, r.status AS "status: RequestStatus", extract(epoch FROM r.status_since)::bigint AS "status_since!",
+                  extract(epoch FROM r.open_until)::bigint AS "open_until!", extract(epoch FROM r.created_at)::bigint AS "created_at!",
+                  r.store_id, s.name AS store, r.url, r.product, r.variant, r.quantity, r.city_id, c.name AS city,
+                  r.pickup_point_id, p.name AS "pickup_point?", r.resubmitted_as, r.district, r.description, r.landmarks, r.latitude_e6, r.longitude_e6,
+                  r.phone AS "phone: Phone"
+           FROM requests r
+           JOIN stores s ON s.id = r.store_id
+           JOIN cities c ON c.id = r.city_id
+           LEFT JOIN sites p ON p.id = r.pickup_point_id
+           WHERE ($1::uuid IS NULL OR r.customer_id = $1) AND ($2::uuid IS NULL OR r.id = $2)
+           ORDER BY r.created_at DESC, r.id"#,
+        customer_id,
+        id,
+    )
+    .fetch_all(executor)
+    .await?;
+    rows.into_iter().map(Request::try_from).collect()
+}
+
+pub async fn of_customer(executor: impl PgExecutor<'_>, customer_id: Uuid) -> Result<Vec<Request>, sqlx::Error> {
+    select(executor, Some(customer_id), None).await
+}
+
+/// `None` also when it belongs to someone else.
+pub async fn find(executor: impl PgExecutor<'_>, customer_id: Uuid, id: Uuid) -> Result<Option<Request>, sqlx::Error> {
+    Ok(select(executor, Some(customer_id), Some(id)).await?.pop())
+}
+
+/// Oldest first.
+pub async fn events(executor: impl PgExecutor<'_>, request_id: Uuid) -> Result<Vec<RequestEvent>, sqlx::Error> {
+    sqlx::query_as!(
+        RequestEvent,
+        r#"SELECT status AS "status: RequestStatus", extract(epoch FROM created_at)::bigint AS "at!"
+           FROM request_events WHERE request_id = $1 ORDER BY created_at, id"#,
+        request_id
+    )
+    .fetch_all(executor)
+    .await
+}
+
+/// Whether the customer may open another request. Until the transaction ends, they cannot open one
+/// elsewhere.
+pub async fn has_room(connection: &mut PgConnection, customer_id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query!("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE", customer_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    sqlx::query_scalar!(
+        r#"SELECT (SELECT count(*) FROM requests WHERE customer_id = $1 AND status = 'open') < max_open_requests AS "has_room!" FROM settings"#,
+        customer_id
+    )
+    .fetch_one(connection)
+    .await
+}
+
+/// The caller has checked that a carrier delivers there. Returns `false` if the reference is taken.
+pub async fn create(connection: &mut PgConnection, id: Uuid, customer_id: Uuid, reference: &str, city_id: Uuid, request: &NewRequest) -> Result<bool, sqlx::Error> {
+    let (address, pickup_point_id) = match &request.destination {
+        Destination::Home(address) => (Some(address), None),
+        Destination::PickupPoint(id) => (None, Some(*id)),
+    };
+    let position = address.and_then(|address| address.position);
+    let result = sqlx::query!(
+        "INSERT INTO requests (id, reference, customer_id, store_id, url, product, variant, quantity, delivery_mode, city_id, pickup_point_id,
+                               district, description, landmarks, latitude_e6, longitude_e6, phone, status, open_until)
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'open', now() + make_interval(hours => request_open_hours)
+         FROM settings
+         ON CONFLICT (reference) DO NOTHING",
+        id,
+        reference,
+        customer_id,
+        request.store_id,
+        request.url,
+        request.product.trim(),
+        request.variant.trim(),
+        request.quantity,
+        request.destination.mode() as DeliveryMode,
+        city_id,
+        pickup_point_id,
+        address.map(|address| address.district.trim()),
+        address.map(|address| address.description.trim()),
+        address.map(|address| address.landmarks.trim()),
+        position.map(|position| position.latitude_e6),
+        position.map(|position| position.longitude_e6),
+        address.map(|address| address.phone.as_str()),
+    )
+    .execute(&mut *connection)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Ok(false);
+    }
+    record(connection, id, RequestStatus::Open, Some(customer_id)).await?;
+    Ok(true)
+}
+
+/// Locks a request of this customer until the transaction ends, and returns its status.
+pub async fn lock(connection: &mut PgConnection, customer_id: Uuid, id: Uuid) -> Result<Option<RequestStatus>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT status AS "status: RequestStatus" FROM requests WHERE id = $1 AND customer_id = $2 FOR UPDATE"#,
+        id,
+        customer_id
+    )
+    .fetch_optional(connection)
+    .await
+}
+
+/// Call with the expired request locked.
+pub async fn set_resubmitted(executor: impl PgExecutor<'_>, id: Uuid, resubmitted_as: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("UPDATE requests SET resubmitted_as = $2 WHERE id = $1", id, resubmitted_as).execute(executor).await?;
+    Ok(())
+}
+
+/// Call with the request locked.
+pub async fn set_status(connection: &mut PgConnection, id: Uuid, status: RequestStatus, actor_id: Option<Uuid>) -> Result<(), sqlx::Error> {
+    sqlx::query!("UPDATE requests SET status = $2, status_since = now() WHERE id = $1", id, status as RequestStatus)
+        .execute(&mut *connection)
+        .await?;
+    record(connection, id, status, actor_id).await
+}
+
+async fn record(connection: &mut PgConnection, request_id: Uuid, status: RequestStatus, actor_id: Option<Uuid>) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO request_events (id, request_id, status, actor_id) VALUES ($1, $2, $3, $4)",
+        Uuid::new_v4(),
+        request_id,
+        status as RequestStatus,
+        actor_id,
+    )
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// The longest in their status first. Pages start at 0.
+pub async fn for_admin(executor: impl PgExecutor<'_>, status: Option<RequestStatus>, page: i64, page_size: i64) -> Result<Vec<AdminRequest>, sqlx::Error> {
+    sqlx::query_as!(
+        AdminRequest,
+        r#"SELECT r.id, r.reference, r.status AS "status: RequestStatus", extract(epoch FROM r.status_since)::bigint AS "status_since!", r.product,
+                  s.name AS store, c.name AS city, u.first_name || ' ' || u.last_name AS "customer!",
+                  (SELECT count(*) FROM offers o WHERE o.request_id = r.id AND o.status = 'live' AND o.expires_at > now()) AS "live_offers!"
+           FROM requests r JOIN stores s ON s.id = r.store_id JOIN cities c ON c.id = r.city_id JOIN users u ON u.id = r.customer_id
+           WHERE $1::request_status IS NULL OR r.status = $1
+           ORDER BY r.status_since, r.id LIMIT $2 OFFSET $3"#,
+        status as Option<RequestStatus>,
+        page_size,
+        page * page_size,
+    )
+    .fetch_all(executor)
+    .await
+}
+
+pub async fn detail_for_admin(connection: &mut PgConnection, id: Uuid) -> Result<Option<AdminRequestDetail>, sqlx::Error> {
+    let Some(request) = select(&mut *connection, None, Some(id)).await?.pop() else {
+        return Ok(None);
+    };
+    let customer = sqlx::query!(
+        r#"SELECT u.first_name || ' ' || u.last_name AS "name!", u.email, u.phone AS "phone: Phone", r.accepted_option_id
+           FROM requests r JOIN users u ON u.id = r.customer_id WHERE r.id = $1"#,
+        id
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    Ok(Some(AdminRequestDetail {
+        request,
+        customer: customer.name,
+        customer_email: customer.email,
+        customer_phone: customer.phone,
+        events: events(&mut *connection, id).await?,
+        offers: super::offers::for_admin(connection, id).await?,
+        accepted_option_id: customer.accepted_option_id,
+    }))
+}
+
+/// Locks the customer's requests that wait for their payment.
+pub async fn lock_unpaid(executor: impl PgExecutor<'_>, customer_id: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!("SELECT id FROM requests WHERE customer_id = $1 AND status = 'awaiting_payment' ORDER BY id FOR UPDATE", customer_id)
+        .fetch_all(executor)
+        .await
+}
+
+pub struct OpenFilter {
+    pub store_id: Option<Uuid>,
+    pub country: Option<String>,
+}
+
+/// What a shopper may make an offer for: not the requests of their own members, nor of someone
+/// whose account is suspended. The most urgent first.
+pub async fn open(executor: impl PgExecutor<'_>, shopper_id: Uuid, filter: &OpenFilter) -> Result<Vec<OpenRequest>, sqlx::Error> {
+    sqlx::query_as!(
+        OpenRequest,
+        r#"SELECT r.id, r.store_id, s.name AS store, s.country, r.url, r.product, r.variant, r.quantity, c.name AS city,
+                  r.delivery_mode AS "delivery_mode: DeliveryMode", extract(epoch FROM r.open_until)::bigint AS "open_until!",
+                  EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND o.shopper_id = $1 AND o.status = 'live' AND o.expires_at > now()) AS "offered!"
+           FROM requests r JOIN stores s ON s.id = r.store_id JOIN cities c ON c.id = r.city_id JOIN users u ON u.id = r.customer_id
+           WHERE r.status = 'open' AND r.open_until > now() AND u.suspended_at IS NULL AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.organisation_id = $1 AND m.user_id = r.customer_id)
+             AND ($2::uuid IS NULL OR r.store_id = $2) AND ($3::text IS NULL OR s.country = $3)
+           ORDER BY r.open_until, r.id"#,
+        shopper_id,
+        filter.store_id,
+        filter.country,
+    )
+    .fetch_all(executor)
+    .await
+}

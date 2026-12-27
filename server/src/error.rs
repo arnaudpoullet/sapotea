@@ -2,7 +2,7 @@
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRequest, FromRequestParts, Path, Request};
+use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
@@ -22,13 +22,20 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match self.0 {
             ErrorCode::InvalidRequest => StatusCode::BAD_REQUEST,
-            ErrorCode::InvalidEmail | ErrorCode::InvalidName | ErrorCode::InvalidPassword | ErrorCode::InvalidPhone | ErrorCode::InvalidValue | ErrorCode::InvalidToken => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
+            ErrorCode::InvalidEmail
+            | ErrorCode::InvalidName
+            | ErrorCode::InvalidPassword
+            | ErrorCode::InvalidPhone
+            | ErrorCode::PhoneRequired
+            | ErrorCode::NoCarrier
+            | ErrorCode::OfferTooLow
+            | ErrorCode::InvalidUrl
+            | ErrorCode::InvalidValue
+            | ErrorCode::InvalidToken => StatusCode::UNPROCESSABLE_ENTITY,
             ErrorCode::InvalidCredentials | ErrorCode::Unauthorized | ErrorCode::SocialLoginFailed | ErrorCode::SocialEmailMissing => StatusCode::UNAUTHORIZED,
             ErrorCode::EmailUnconfirmed | ErrorCode::AccountSuspended | ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::NotFound => StatusCode::NOT_FOUND,
-            ErrorCode::AlreadyMember | ErrorCode::Outdated => StatusCode::CONFLICT,
+            ErrorCode::AlreadyMember | ErrorCode::OfferExists | ErrorCode::TooManyOpenRequests | ErrorCode::Outdated => StatusCode::CONFLICT,
             ErrorCode::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -60,6 +67,20 @@ impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for Ids<T> 
         match Path::from_request_parts(parts, state).await {
             Ok(Path(ids)) => Ok(Self(ids)),
             Err(_) => Err(ErrorCode::NotFound.into()),
+        }
+    }
+}
+
+/// Reads the query string, without answering with the parser's message.
+pub struct Params<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for Params<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+        match Query::from_request_parts(parts, state).await {
+            Ok(Query(parameters)) => Ok(Self(parameters)),
+            Err(_) => Err(ErrorCode::InvalidRequest.into()),
         }
     }
 }

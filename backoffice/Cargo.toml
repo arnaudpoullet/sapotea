@@ -10,6 +10,7 @@ ui = { workspace = true }
 leptos = { workspace = true }
 leptos_router = { workspace = true }
 leptos_i18n = { workspace = true, features = ["cookie", "icu_compiled_data"] }
+rust_decimal = { workspace = true }
 uuid = { workspace = true }
 strum = { workspace = true }
 console_error_panic_hook = { workspace = true }

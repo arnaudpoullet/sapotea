@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM shoppers s JOIN memberships m ON m.organisation_id = s.organisation_id JOIN users u ON u.id = m.user_id\n               WHERE s.organisation_id = $2 AND s.status = 'approved' AND u.id = $3 AND u.suspended_at IS NULL\n           ) AND NOT EXISTS (\n               SELECT 1 FROM requests r JOIN memberships m ON m.user_id = r.customer_id WHERE r.id = $1 AND m.organisation_id = $2\n           ) AS \"allowed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allowed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "47277486f064f2f8a5a3f56f8ba2466ea2c4ed837311d0d1e9bb5e218be2a319"
+}

@@ -11,13 +11,14 @@ use ui::style::{BUTTON, INPUT};
 const BPS_PER_PERCENT: f64 = 100.0;
 
 /// The text of each field, in the order of the form.
-type Fields = [RwSignal<String>; 9];
+type Fields = [RwSignal<String>; 10];
 
-const LABELS: [&str; 9] = [
+const LABELS: [&str; 10] = [
     "Commission (%)",
     "Shopper advance, when the price is not verified (%)",
     "Accepted price difference (%)",
     "A request stays open (hours)",
+    "Open requests per customer, at most",
     "An offer is valid (hours)",
     "Time to order after payment (hours)",
     "Digits in a delivery code",
@@ -45,11 +46,12 @@ fn read(fields: &Fields) -> Option<Settings> {
         advance_bps: rate(1)?,
         price_tolerance_bps: rate(2)?,
         request_open_hours: number(3)?,
-        offer_valid_hours: number(4)?,
-        order_deadline_hours: number(5)?,
-        delivery_code_digits: number(6)?,
-        delivery_code_attempts: number(7)?,
-        delivery_attempts: number(8)?,
+        max_open_requests: number(4)?,
+        offer_valid_hours: number(5)?,
+        order_deadline_hours: number(6)?,
+        delivery_code_digits: number(7)?,
+        delivery_code_attempts: number(8)?,
+        delivery_attempts: number(9)?,
     })
 }
 

@@ -1,6 +1,6 @@
 //! The signed-in user's own details.
 
-use crate::auth::{BUTTON, Form, FormState, LINK, PhoneField, User, is_welcome};
+use crate::auth::{BUTTON, Form, FormState, LINK, LoginLink, PhoneField, User, is_welcome};
 use crate::i18n::{Locale, td_string};
 use crate::paths::Page;
 use common::client;
@@ -21,13 +21,12 @@ const POLLS_BEFORE_RENEWAL: u32 = 3 * 60 / 3;
 
 #[component]
 pub fn Account() -> impl IntoView {
-    let locale = expect_context::<Locale>();
     let user = expect_context::<User>();
     // Not on the user itself, or saving would rebuild the form.
     let signed_in = Memo::new(move |_| user.with(Option::is_some));
     move || match signed_in.get() {
         true => view! { <PhoneForm/> }.into_any(),
-        false => view! { <a class=LINK href=Page::Login.path(locale)>{td_string!(locale, auth.login).to_string()}</a> }.into_any(),
+        false => view! { <LoginLink/> }.into_any(),
     }
 }
 

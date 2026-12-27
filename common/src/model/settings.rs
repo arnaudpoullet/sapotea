@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-const ALL_BPS: i64 = 10_000;
+pub const ALL_BPS: i64 = 10_000;
 const MIN_CODE_DIGITS: i32 = 4;
 const MAX_CODE_DIGITS: i32 = 8;
 
@@ -14,6 +14,8 @@ pub struct Settings {
     /// How far the price a shopper enters may be from the verified one.
     pub price_tolerance_bps: i32,
     pub request_open_hours: i32,
+    /// How many requests a customer may have open at once.
+    pub max_open_requests: i32,
     pub offer_valid_hours: i32,
     /// From the customer's payment to the shopper's order.
     pub order_deadline_hours: i32,
@@ -32,12 +34,13 @@ impl Settings {
         self.fields().iter().all(|(_, value)| *value > 0) && share <= ALL_BPS && digits.contains(&self.delivery_code_digits)
     }
 
-    pub fn fields(&self) -> [(&'static str, i32); 9] {
+    pub fn fields(&self) -> [(&'static str, i32); 10] {
         [
             ("commission_bps", self.commission_bps),
             ("advance_bps", self.advance_bps),
             ("price_tolerance_bps", self.price_tolerance_bps),
             ("request_open_hours", self.request_open_hours),
+            ("max_open_requests", self.max_open_requests),
             ("offer_valid_hours", self.offer_valid_hours),
             ("order_deadline_hours", self.order_deadline_hours),
             ("delivery_code_digits", self.delivery_code_digits),
@@ -58,6 +61,7 @@ mod tests {
             advance_bps: 9200,
             price_tolerance_bps: 200,
             request_open_hours: 168,
+            max_open_requests: 5,
             offer_valid_hours: 24,
             order_deadline_hours: 12,
             delivery_code_digits: 4,

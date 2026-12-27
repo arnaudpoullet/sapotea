@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE offers SET status = 'cancelled' WHERE request_id = $1 AND status IN ('live', 'accepted')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c9e687c61fa7364944c304ea7e400e1357164e0913a7a00984c428257bba801"
+}

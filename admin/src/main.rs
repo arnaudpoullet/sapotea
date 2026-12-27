@@ -2,17 +2,25 @@ mod audit;
 mod organisations;
 mod phones;
 mod places;
+mod pricing;
+mod requests;
 mod session;
 mod settings;
+mod shoppers;
 mod sites;
+mod stores;
 
 use crate::audit::AuditPage;
 use crate::organisations::Organisations;
 use crate::phones::PhonesPage;
 use crate::places::PlacesPage;
+use crate::pricing::PricingPage;
+use crate::requests::{RequestPage, RequestsPage};
 use crate::session::Gate;
 use crate::settings::SettingsPage;
+use crate::shoppers::ShoppersPage;
 use crate::sites::SitesPage;
+use crate::stores::StoresPage;
 use common::routes::ADMIN_MOUNT;
 use leptos::prelude::*;
 use leptos_router::components::{A, Route, Router, Routes};
@@ -33,6 +41,11 @@ fn App() -> impl IntoView {
                     <Route path=path!("/") view=Organisations/>
                     <Route path=path!("/sites") view=SitesPage/>
                     <Route path=path!("/places") view=PlacesPage/>
+                    <Route path=path!("/prices") view=PricingPage/>
+                    <Route path=path!("/requests") view=RequestsPage/>
+                    <Route path=path!("/requests/:request_id") view=RequestPage/>
+                    <Route path=path!("/shoppers") view=ShoppersPage/>
+                    <Route path=path!("/stores") view=StoresPage/>
                     <Route path=path!("/phones") view=PhonesPage/>
                     <Route path=path!("/settings") view=SettingsPage/>
                     <Route path=path!("/audit") view=AuditPage/>
@@ -48,8 +61,12 @@ fn Navigation() -> impl IntoView {
     view! {
         <nav class="my-4 flex flex-wrap gap-4">
             {link("/", "Carriers")}
+            {link("/requests", "Requests")}
+            {link("/shoppers", "Shoppers")}
+            {link("/stores", "Stores")}
             {link("/sites", "Sites")}
             {link("/places", "Places")}
+            {link("/prices", "Prices")}
             {link("/phones", "Phone numbers")}
             {link("/settings", "Settings")}
             {link("/audit", "Audit log")}

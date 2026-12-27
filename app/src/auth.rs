@@ -1,18 +1,19 @@
 use crate::i18n::{Locale, td_string};
-use crate::paths::{Page, QUERY_WELCOME};
+use crate::paths::{Page, QUERY_WELCOME, after_login, login_from};
 use common::client;
 use common::model::auth::{AuthUser, ConfirmRequest, EmailRequest, LoginRequest, PhoneStatus, RegisterRequest, ResetPasswordRequest};
 use common::model::enums::SocialProvider;
 use common::model::error::ErrorCode;
 use common::routes::{
-    ABS_CONFIRM, ABS_FORGOT_PASSWORD, ABS_LOGIN, ABS_LOGOUT, ABS_PHONE, ABS_REGISTER, ABS_RESEND_CONFIRMATION, ABS_RESET_PASSWORD, ABS_SOCIAL_PROVIDERS, QUERY_LOGIN_ERROR, abs_social_start,
+    ABS_CONFIRM, ABS_FORGOT_PASSWORD, ABS_LOGIN, ABS_LOGOUT, ABS_PHONE, ABS_REGISTER, ABS_RESEND_CONFIRMATION, ABS_RESET_PASSWORD, ABS_SOCIAL_PROVIDERS, QUERY_LOGIN_ERROR, QUERY_NEXT,
+    abs_social_start,
 };
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_meta::Title;
 use leptos_router::components::A;
-use leptos_router::hooks::{use_navigate, use_query_map};
+use leptos_router::hooks::{use_location, use_navigate, use_query_map};
 
 pub const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
 pub const LINK: &str = "text-brand underline";
@@ -35,12 +36,13 @@ fn session_user() -> Option<AuthUser> {
     None
 }
 
-fn error_text(locale: Locale, code: ErrorCode) -> String {
+pub fn error_text(locale: Locale, code: ErrorCode) -> String {
     match code {
         ErrorCode::InvalidEmail => td_string!(locale, auth.invalid_email).to_string(),
         ErrorCode::InvalidName => td_string!(locale, auth.invalid_name).to_string(),
         ErrorCode::InvalidPassword => td_string!(locale, auth.invalid_password).to_string(),
         ErrorCode::InvalidPhone => td_string!(locale, auth.invalid_phone).to_string(),
+        ErrorCode::PhoneRequired => td_string!(locale, auth.phone_missing).to_string(),
         ErrorCode::InvalidCredentials => td_string!(locale, auth.invalid_credentials).to_string(),
         ErrorCode::EmailUnconfirmed => td_string!(locale, auth.email_unconfirmed).to_string(),
         ErrorCode::AccountSuspended => td_string!(locale, auth.account_suspended).to_string(),
@@ -48,21 +50,26 @@ fn error_text(locale: Locale, code: ErrorCode) -> String {
         ErrorCode::SocialLoginFailed => td_string!(locale, auth.social_login_failed).to_string(),
         ErrorCode::SocialEmailMissing => td_string!(locale, auth.social_email_missing).to_string(),
         ErrorCode::TooManyRequests => td_string!(locale, auth.too_many_requests).to_string(),
+        ErrorCode::InvalidValue => td_string!(locale, requests.invalid_value).to_string(),
+        ErrorCode::InvalidUrl => td_string!(locale, requests.invalid_url).to_string(),
+        ErrorCode::TooManyOpenRequests => td_string!(locale, requests.too_many).to_string(),
+        ErrorCode::Outdated => td_string!(locale, requests.outdated).to_string(),
         ErrorCode::InvalidRequest
-        | ErrorCode::InvalidValue
         | ErrorCode::Unauthorized
         | ErrorCode::Forbidden
         | ErrorCode::NotFound
         | ErrorCode::AlreadyMember
-        | ErrorCode::Outdated
+        | ErrorCode::OfferExists
+        | ErrorCode::NoCarrier
+        | ErrorCode::OfferTooLow
         | ErrorCode::Internal => td_string!(locale, auth.internal).to_string(),
     }
 }
 
 #[derive(Clone, Copy)]
 pub struct FormState {
-    pending: RwSignal<bool>,
-    error: RwSignal<Option<ErrorCode>>,
+    pub pending: RwSignal<bool>,
+    pub error: RwSignal<Option<ErrorCode>>,
 }
 
 impl FormState {
@@ -113,7 +120,7 @@ pub fn Form(title: String, submit: String, state: FormState, #[prop(into)] on_su
 }
 
 #[component]
-fn Field(label: String, kind: &'static str, autocomplete: &'static str, value: RwSignal<String>, #[prop(optional)] hint: Option<String>) -> impl IntoView {
+pub fn Field(label: String, kind: &'static str, autocomplete: &'static str, value: RwSignal<String>, #[prop(optional)] hint: Option<String>) -> impl IntoView {
     view! {
         <label class="flex flex-col gap-1">
             {label}
@@ -200,6 +207,7 @@ pub fn Login() -> impl IntoView {
     let resent = RwSignal::new(false);
     let navigate = use_navigate();
     let welcome = is_welcome();
+    let next = StoredValue::new(next_from_url(locale));
     let on_submit = move |()| {
         let navigate = navigate.clone();
         let request = LoginRequest {
@@ -214,7 +222,7 @@ pub fn Login() -> impl IntoView {
         };
         state.run(call, move |(signed_in, ask)| {
             user.set(Some(signed_in));
-            let next = if ask { Page::Account.welcome_path(locale) } else { Page::Home.path(locale).to_owned() };
+            let next = if ask { Page::Account.welcome_path(locale) } else { next.get_value() };
             navigate(&next, Default::default());
         });
     };
@@ -276,6 +284,7 @@ pub fn Register() -> impl IntoView {
 #[component]
 fn SocialButtons() -> impl IntoView {
     let locale = expect_context::<Locale>();
+    let next = StoredValue::new(next_from_url(locale));
     let providers = RwSignal::new(Vec::<SocialProvider>::new());
     Effect::new(move |_| {
         spawn_local(async move {
@@ -286,11 +295,23 @@ fn SocialButtons() -> impl IntoView {
         });
     });
     let button = move |provider: SocialProvider| {
-        let url = abs_social_start(provider, Page::Home.path(locale), locale.into());
+        let url = abs_social_start(provider, &next.get_value(), locale.into());
         let label = format!("{} {}", td_string!(locale, auth.continue_with), provider.name());
         view! { <a class="rounded border border-ink/30 px-4 py-2 text-center" rel="external" href=url>{label}</a> }
     };
     move || providers.get().into_iter().map(button).collect_view()
+}
+
+fn next_from_url(locale: Locale) -> String {
+    after_login(use_query_map().with_untracked(|query| query.get(QUERY_NEXT)), locale)
+}
+
+/// For pages that need an account. The login leads back to them.
+#[component]
+pub fn LoginLink() -> impl IntoView {
+    let locale = expect_context::<Locale>();
+    let pathname = use_location().pathname;
+    view! { <a class=LINK href=move || login_from(&pathname.get(), locale)>{td_string!(locale, auth.login)}</a> }
 }
 
 pub fn is_welcome() -> bool {

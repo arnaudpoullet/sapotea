@@ -1,7 +1,7 @@
 //! What a member of an organisation may do. Code checks permissions, never roles, so that
 //! custom roles can come later.
 
-use super::enums::OrganisationRole;
+use super::enums::{OrganisationKind, OrganisationRole};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -13,16 +13,32 @@ pub enum Permission {
     SitesManage,
     ZonesView,
     ZonesManage,
+    RatesView,
+    /// Finding requests, and making or withdrawing offers.
+    OffersManage,
 }
 
 impl OrganisationRole {
-    pub fn allows(self, permission: Permission) -> bool {
-        use Permission::*;
+    /// Every organisation has an owner. The other roles belong to one kind.
+    pub fn exists_in(self, kind: OrganisationKind) -> bool {
         match self {
             Self::Owner => true,
-            Self::Operations => matches!(permission, TeamView | SitesView | ZonesView | ZonesManage),
-            Self::Finance | Self::Support => matches!(permission, TeamView | SitesView | ZonesView),
-            Self::PickupPoint | Self::Courier => matches!(permission, SitesView),
+            Self::Associate => kind == OrganisationKind::Shopper,
+            Self::Operations | Self::Finance | Self::Support | Self::PickupPoint | Self::Courier => kind == OrganisationKind::Carrier,
+        }
+    }
+
+    pub fn allows(self, kind: OrganisationKind, permission: Permission) -> bool {
+        use Permission::*;
+        match (kind, self) {
+            (OrganisationKind::Carrier, Self::Owner) => permission != OffersManage,
+            (OrganisationKind::Carrier, Self::Operations) => matches!(permission, TeamView | SitesView | ZonesView | ZonesManage),
+            (OrganisationKind::Carrier, Self::Finance) => matches!(permission, TeamView | SitesView | ZonesView | RatesView),
+            (OrganisationKind::Carrier, Self::Support) => matches!(permission, TeamView | SitesView | ZonesView),
+            (OrganisationKind::Carrier, Self::PickupPoint | Self::Courier) => matches!(permission, SitesView),
+            (OrganisationKind::Shopper, Self::Owner) => matches!(permission, TeamView | TeamManage | OffersManage),
+            (OrganisationKind::Shopper, Self::Associate) => matches!(permission, TeamView | OffersManage),
+            _ => false,
         }
     }
 }
@@ -51,21 +67,17 @@ impl Access {
         }
     }
 
-    pub fn allows(&self, permission: Permission) -> bool {
-        self.roles.iter().any(|role| role.allows(permission))
-    }
-
     pub fn is_owner(&self) -> bool {
         self.roles.contains(&OrganisationRole::Owner)
     }
 
     /// Whether an owner may give it to someone. Only an admin names an owner.
-    pub fn is_assignable(&self) -> bool {
+    pub fn is_assignable(&self, kind: OrganisationKind) -> bool {
         let some_site = match &self.sites {
             SiteScope::All => true,
             SiteScope::Only(sites) => is_set(sites),
         };
-        is_set(&self.roles) && some_site && !self.is_owner()
+        is_set(&self.roles) && self.roles.iter().all(|role| role.exists_in(kind)) && some_site && !self.is_owner()
     }
 }
 
@@ -78,32 +90,32 @@ fn is_set<T: PartialEq>(items: &[T]) -> bool {
 mod tests {
     use super::Permission::*;
     use super::*;
+    use crate::model::organisation::Membership;
     use strum::IntoEnumIterator;
 
     #[test]
     fn roles_grant_only_their_permissions() {
-        let all = [TeamView, TeamManage, SitesView, SitesManage, ZonesView, ZonesManage];
-        let granted = |access: &Access| all.into_iter().filter(|permission| access.allows(*permission)).collect::<Vec<_>>();
+        let all = [TeamView, TeamManage, SitesView, SitesManage, ZonesView, ZonesManage, RatesView, OffersManage];
         for role in OrganisationRole::iter() {
-            let expected = match role {
-                OrganisationRole::Owner => all.to_vec(),
-                OrganisationRole::Operations => vec![TeamView, SitesView, ZonesView, ZonesManage],
-                OrganisationRole::Finance | OrganisationRole::Support => vec![TeamView, SitesView, ZonesView],
-                OrganisationRole::PickupPoint | OrganisationRole::Courier => vec![SitesView],
+            let granted = |kind| all.into_iter().filter(|permission| role.allows(kind, *permission)).collect::<Vec<_>>();
+            let (carrier, shopper) = match role {
+                OrganisationRole::Owner => (all[..7].to_vec(), vec![TeamView, TeamManage, OffersManage]),
+                OrganisationRole::Operations => (vec![TeamView, SitesView, ZonesView, ZonesManage], vec![]),
+                OrganisationRole::Finance => (vec![TeamView, SitesView, ZonesView, RatesView], vec![]),
+                OrganisationRole::Support => (vec![TeamView, SitesView, ZonesView], vec![]),
+                OrganisationRole::PickupPoint | OrganisationRole::Courier => (vec![SitesView], vec![]),
+                OrganisationRole::Associate => (vec![], vec![TeamView, OffersManage]),
             };
-            assert_eq!(
-                granted(&Access {
-                    roles: vec![role],
-                    sites: SiteScope::All
-                }),
-                expected,
-                "{role:?}"
-            );
+            assert_eq!((granted(OrganisationKind::Carrier), granted(OrganisationKind::Shopper)), (carrier, shopper), "{role:?}");
         }
-        let both = Access {
-            roles: vec![OrganisationRole::Courier, OrganisationRole::Finance],
-            sites: SiteScope::All,
+        let roles = vec![OrganisationRole::Courier, OrganisationRole::Finance];
+        let both = Membership {
+            organisation_id: Uuid::nil(),
+            organisation_name: String::new(),
+            kind: OrganisationKind::Carrier,
+            shopper: None,
+            access: Access { roles, sites: SiteScope::All },
         };
-        assert_eq!(granted(&both), [TeamView, SitesView, ZonesView]);
+        assert!(both.allows(RatesView) && both.allows(SitesView) && !both.allows(ZonesManage));
     }
 }

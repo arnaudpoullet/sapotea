@@ -45,7 +45,7 @@ fn texts(locale: Locale) -> SiteTexts {
 
 #[component]
 pub fn SitesPage() -> impl IntoView {
-    organisation_page(|membership| view! { <Sites organisation_id=membership.organisation_id can_manage=membership.access.allows(Permission::SitesManage)/> })
+    organisation_page(|membership| view! { <Sites organisation_id=membership.organisation_id can_manage=membership.allows(Permission::SitesManage)/> })
 }
 
 #[component]

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO organisations (id, name, kind) VALUES ($1, $2, 'shopper') ON CONFLICT (lower(name)) WHERE kind = 'shopper' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0615190ce3a586d72b0f290b3d614bd1064c3171e1c81d8e7307b2984a63b8b5"
+}

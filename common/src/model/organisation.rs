@@ -1,6 +1,6 @@
-use super::access::Access;
+use super::access::{Access, Permission};
 use super::auth::AuthUser;
-use super::enums::Locale;
+use super::enums::{Locale, OrganisationKind, ShopperStatus};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -12,12 +12,28 @@ pub struct BackofficeMe {
     pub invitations: Vec<ReceivedInvitation>,
 }
 
+impl BackofficeMe {
+    /// The shopper organisation that the user applied for, if any. They may be a member of others.
+    pub fn own_shopper(&self) -> Option<&Membership> {
+        self.memberships.iter().find(|membership| membership.shopper.is_some() && membership.access.is_owner())
+    }
+}
+
 /// An organisation the user belongs to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Membership {
     pub organisation_id: Uuid,
     pub organisation_name: String,
+    pub kind: OrganisationKind,
+    /// `None` for a carrier.
+    pub shopper: Option<ShopperStatus>,
     pub access: Access,
+}
+
+impl Membership {
+    pub fn allows(&self, permission: Permission) -> bool {
+        self.access.roles.iter().any(|role| role.allows(self.kind, permission))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,7 +66,7 @@ pub struct SentInvitation {
     pub access: Access,
 }
 
-/// An organisation as admins see it.
+/// A carrier as admins see it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrganisationSummary {
     pub id: Uuid,

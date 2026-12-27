@@ -4,7 +4,7 @@
 
 - Each handler module exports a `*_routes()` function that registers relative `PATH_*` constants.
 - `main.rs` merges them and nests each group once under its base constant.
-- Wrap the whole `ADMIN_BASE` router in `require_admin` and the whole `BACKOFFICE_BASE` router in `require_user`. `require_user` only guards `/me` and accepting an invitation: every other back-office route must be nested under `PATH_ORGANISATION`, behind `require_member`, then behind `from_fn_with_state(Permission::…, require_permission)`.
+- Wrap the whole `ADMIN_BASE` router in `require_admin` and the whole `BACKOFFICE_BASE` router in `require_user`. `require_user` only guards `/me`, accepting an invitation and applying as a shopper: every other back-office route must be nested under `PATH_ORGANISATION`, behind `require_member`, then behind `from_fn_with_state(Permission::…, require_permission)`.
 - Inject shared resources as one `Extension<Services>`. The router state is `LeptosOptions`, because `leptos_axum` needs it.
 - A handler extracts, validates, calls the DAL, and maps to a shared response type.
 
@@ -59,6 +59,19 @@
 - A member's roles may be limited to some sites. `all_sites` says whether there is a limit, never an empty list, so losing the last site leaves access to none. List sites with `sites::visible`, which applies the limit.
 - Offices, warehouses and hubs belong to a carrier. A pickup point belongs to none: carriers are linked to it, and only an admin changes it. A carrier may suggest one, which stays pending until an admin approves it. The approval sends back the details that the admin saw, and fails with `outdated` if the carrier has changed them since.
 - Customers are only offered carriers from `carriers::serving`: activated by an admin, with a delivery zone for the city and mode and, to collect, an active pickup point there.
+- A carrier's delay has two parts, which are added: the transport, in its rate card for each of air and sea, and the delivery from the arrival in the country, in its delivery zone.
+- Prices come from `RateCardDetails::quote`. Only an admin changes them. The first rule that fits a parcel wins, and without one the carrier is not offered.
+- An offer stores one price per carrier and transport mode, with the exchange rate and the rule used. Later changes to a rate card never alter it.
+- Lock the request's row before changing the request or any of its offers (`offers::lock_target`, `requests::lock`). Accepting, withdrawing, cancelling and expiring then never cross.
+- An offer below the items' cost is refused. An option whose carrier stopped, no longer delivers in that city and mode, or lost the pickup point can no longer be accepted, and is hidden. A rate card that ends does not matter: the offer keeps its price for its 24 hours.
+- A shopper is an organisation of kind `shopper`, with an owner and associates. Its offers belong to it, and `created_by` tells admins which member made one. Shopper routes are nested in the organisation, behind `require_shopper`. Customers see the organisation's name, which is unique among shoppers. The back-office doesn't show how to change it or add members yet, but the server supports members.
+- A suspended account is told nothing (`notifications::queue` skips it), and shoppers don't see its open requests. Those that wait for payment are cancelled. Accepting an invitation locks the account first, so that nobody joins while being suspended.
+- Read ids with `Ids` and query strings with `Params`: Axum's own extractors answer with the parser's message.
+- Offers are withdrawn when a shopper is suspended, or when its last active member is suspended or removed. A request that waited for the payment of one opens again, or expires if its time is over.
+- Making or accepting an offer locks the request, then the shopper's row (`FOR SHARE`). A change that can stop a shopper locks that row first (`shoppers::lock`), then checks `active_members` in another statement. Keep that order.
+- A city is available for a store when an active carrier delivers there and has a rate card valid now from the store's country. A customer has at most `max_open_requests` open requests: `requests::has_room` locks the customer before counting.
+- A request expires when its time is over and its last offer is no longer live. Check the times in SQL as well as the statuses, because the task that changes statuses runs every 5 minutes.
+- A shopper never sees the customer's name, address, phone or reference. A customer sees the shopper organisation's name, and never the item's price or the payout.
 - Membership and access are read from the database on each request.
 - Accept a `next` redirect only if it is a local path.
 
@@ -69,6 +82,7 @@
 - Pass the recipient's stored `Locale` to every send function. Never infer it from the request URL.
 - Build links from `BASE_URL`. Use plain-text bodies by default.
 - Queue every email with `outbox::queue`. It stores the email in Postgres before the response, and the `send-emails` task sends it and retries until it expires. In development, a loop replaces Cloud Scheduler. An email can, rarely, be sent twice.
+- Tell someone about their requests or offers with `notifications::queue`, in the transaction of the change. It goes to WhatsApp or by email: see [WhatsApp](whatsapp.md#notifications).
 - A handler that must not reveal whether an account exists calls `outbox::queue_decoy` when it sends nothing, so that both answers take the same time.
 - Never log what a mail server answers, because it can quote the address.
 - Missing SMTP configuration must be logged at startup, not ignored silently.

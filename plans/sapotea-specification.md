@@ -31,9 +31,20 @@ The platform has two sides of equal importance:
 | Request | One product per request, quantity ≥ 1. Exact reference / URL; variants as free text in the MVP, picked from scraped options later |
 | Product data | **No scraping in the MVP.** Later: product page scraped on the fly, cached and reused, with the scraped price as a reference, then an automated catalogue |
 | Shoppers | Anyone can apply; each is checked personally before onboarding. Only trusted shoppers at launch. Suspended if issues recur |
-| Offer | Customer sees **one total price**. Shopper price + logistics price (logistics class of the partner, customs included). The **shopper picks the logistics class** |
+| Offer | Customer sees **one total price**. Shopper price + logistics price (from the carrier's rate card, customs included). The **shopper picks the package size and the type of goods, and estimates the weight**. One live offer per shopper and request: a shopper can withdraw it and make another until the customer accepts |
+| Open requests | At most **5 per customer** at once, set by an admin. Accepted, expired and cancelled requests don't count |
+| Available cities | Only those that an active carrier delivers to, with prices from the store's country |
+| Offer too low | Refused if the items cost more than the shopper's price. If the price covers them but not the commission, the shopper is warned |
+| City no longer served | An offer cannot be accepted once its carrier no longer delivers there |
+| Shopper organisation | A shopper is an organisation with a unique public name and one or more members. The name is the owner's first name by default, with a number if it is taken ("Ada 2"), or "Shopper" and a number if the first name is unknown. An admin approves the organisation with its first user; members invited later need no approval. Carrier members may belong to one too. One live offer per request for the whole organisation. The MVP doesn't show how to change the name or add members |
+| Suspended member | An admin can suspend one account. That person is locked out and told nothing more. Shoppers no longer see their open requests. Their requests waiting for payment are cancelled, and the shoppers are told. Suspending a shopper organisation does not stop its members from working for another one. The organisation's offers stay while it has another active member; without one, they are withdrawn as if it were suspended |
+| Suspended shopper | Applies to the whole organisation: its offers are withdrawn. A request that waited for the payment of one opens again if its 7 days are not over, otherwise it expires |
+| Cancelling | The customer can cancel a request until they have paid |
+| Privacy | A shopper sees the destination city and the delivery mode, never the customer's name, address or phone. The customer sees the shopper organisation's public name |
+| Becoming a shopper | An admin approves each application. A rejected shopper can apply again, a suspended one cannot |
 | Logistics choice | Customer chooses among logistics options; Senbagage shown as preferred. MVP: Senbagage only |
 | Delivery mode | **Home delivery or pickup point**, chosen by the customer in the request (address or pickup point). Only carriers offering that mode in that zone can be chosen. Offers show the price and lead time for the chosen mode. **No switching** between home and pickup point after the offer is accepted |
+| Transport mode | **Air or sea**, chosen by the customer, because it sets the price and the delivery time: some prefer to pay less and wait longer. Only the modes the carrier offers can be chosen |
 | Banned items | Those banned by the destination country; the shopper must refuse them |
 | Request window | Open for offers **7 days max**. Offers arrive until one is accepted or the 7 days end. An expired request can be re-submitted in one click |
 | Offer validity | **24 h** for the customer to accept; an offer received just before day 7 keeps its 24 h |
@@ -212,11 +223,10 @@ Like Uber Eats / Deliveroo, checked against market practice (Uber Eats 4-digit P
 
 Carriers must be able to price by **fixed class, real weight or volumetric weight**, depending on parcel type, route and mode, without code changes. Senbagage mostly uses weight / volumetric weight depending on the parcel type (details to get from them).
 
-- **ParcelType** (per carrier: suitcase, box, electronics…)
+- **GoodsType** (shared by every carrier: clothes, electronics…) and **PackageSize** (dimensions and a maximum weight). The shopper picks one of each and estimates the parcel's weight, because the parcel does not exist yet
 - **RateCard** (carrier, route, mode air | sea, currency, validity)
-- **RateRule** (parcel type, weight / size range, method: fixed class, real weight, volumetric weight or the higher of the two; divisor, price per kg or flat, minimum, rounding, priority)
+- **RateRule** (goods type, weight / size range, method: fixed, real weight, volumetric weight, the higher of the two, or volume; divisor, price per kg, per m³ or flat, minimum, priority)
 - **Surcharge** (fixed, percentage or per kg), including **last-mile surcharges per delivery mode and zone** (home delivery usually costs more than a pickup point)
-- **LogisticsClass**: the simple choice shown to customers, mapped to rate rules
 - **PriceQuote**: snapshot of inputs (incl. delivery mode and zone), rule used, chargeable weight and result, on every offer and on the transport order at reception. Rate changes never alter past prices.
 
 MVP: one rate card for Senbagage, edited by admin.
@@ -312,7 +322,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 - Payment reconciliation: incoming payments, payouts, refunds, monthly carrier invoices
 - Holds and disputes: notes and resolution (release, partial payout, refund, close)
 - Tracker override (re-enter number, change carrier, stop); delivery code unlock / override
-- Settings: commission %, advance %, price tolerance, deadlines (7 days / 24 h / 12 h), code length, countries / currencies
+- Settings: commission %, advance %, price tolerance, open requests per customer, deadlines (7 days / 24 h / 12 h), code length, countries / currencies
 
 ### Cross-cutting
 
@@ -331,7 +341,7 @@ Every carrier-owned row carries its `organization_id` (tenant isolation); shared
 1. **Identity & organisation:** Organization (Sapotea, carriers), Site (type: office, warehouse, hub, pickup point; owner nullable), CarrierSite (shared pickup points), User, Membership (user, organisation, site scope, roles), Role, Permission, AuditLog
 2. **Marketplace:** Store, Product, Request (quantity, open_until, status, status_since, on_hold), Offer (expires_at, price quote), AvailabilityConfirmation (actual price, price_verified, order_deadline), StoreOrder (store order reference), Review (later)
 3. **Logistics:** Party, Address (city, district, description, landmarks, GPS pin, phone), CarrierDeliveryZone (carrier, zone / city, delivery mode home or pickup point, lead time, active), TransportOrder (source tag, sender, recipient, **delivery mode: home | pickup point**, destination address or pickup site, transport mode air / sea, price quote, status), Shipping (number, delivery code hash, attempts, assigned courier, status), DeliveryAttempt (shipping, courier, time, result, reason), Container (barcode, weight, dimensions), Item (barcode, weight, dimensions, parcel type, site, status), ReceptionCheck (result: ok, class mismatch, issue; measured weight, notes, photos), Expedition (mode, transporter, AWB / B/L, hubs, dates, status), Label, Tracker (inbound: link, link type, carrier, number, number source, tracking provider and its id), TrackingEvent (on item; source: carrier API, internal scan, container, shipping, expedition, manual), move history
-4. **Pricing:** ParcelType, RateCard, RateRule, Surcharge, LogisticsClass, PriceQuote
+4. **Pricing:** GoodsType, PackageSize, RateCard, RateRule, Surcharge, PriceQuote
 5. **Money:** LedgerAccount, LedgerEntry (every movement), Payment (real money: Wave, OM, bank; kind: customer payment, advance, balance, carrier, refund, class difference; advance rule; fee paid by Sapotea; status: due, withheld, sent, cancelled), Invoice, InvoiceLine
 6. **Issues:** Hold (blocks money), Claim / Dispute (type, evidence, liable party, resolution; no declared value)
 7. **Cross-cutting:** StatusEvent, Notification, Settings, AlertRule (later)
@@ -368,3 +378,4 @@ Every carrier-owned row carries its `organization_id` (tenant isolation); shared
 6. **Roles:** to finalise.
 7. **Fees check:** confirm the 8% covers Wave / Orange Money / bank fees.
 8. **Senbagage's last mile:** does it offer home delivery, pickup points or both, in which zones, and at what extra cost?
+9. **Shopper teams:** who manages the team while the owner's account is suspended? To decide when the team page is shown.

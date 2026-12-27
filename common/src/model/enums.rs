@@ -14,6 +14,17 @@ pub enum Locale {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "organisation_kind", rename_all = "snake_case"))]
+pub enum OrganisationKind {
+    /// Carries parcels.
+    Carrier,
+    /// Buys for customers.
+    Shopper,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 #[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "organisation_role", rename_all = "snake_case"))]
 pub enum OrganisationRole {
     /// Runs the organisation. Each has one.
@@ -27,6 +38,8 @@ pub enum OrganisationRole {
     PickupPoint,
     /// Delivers to homes.
     Courier,
+    /// Helps the owner of a shopper organisation. The roles above are for carriers.
+    Associate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
@@ -69,6 +82,93 @@ pub enum SocialProvider {
 pub enum DeliveryMode {
     Home,
     PickupPoint,
+}
+
+/// How a parcel crosses the border. The customer chooses, because it sets the price and the delay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "transport_mode", rename_all = "snake_case"))]
+pub enum TransportMode {
+    Air,
+    Sea,
+}
+
+/// What a rate's price is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "rate_method", rename_all = "snake_case"))]
+pub enum RateMethod {
+    /// The parcel, whatever it weighs.
+    Flat,
+    /// Each kilogram.
+    Weight,
+    /// Each kilogram of the weight that its volume stands for.
+    VolumetricWeight,
+    /// Each kilogram of the higher of the two.
+    GreaterWeight,
+    /// Each cubic metre.
+    Volume,
+}
+
+/// What a surcharge's amount means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "surcharge_kind", rename_all = "snake_case"))]
+pub enum SurchargeKind {
+    Fixed,
+    /// Of the price before surcharges: 10 is 10%.
+    Percent,
+    PerKg,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "shopper_status", rename_all = "snake_case"))]
+pub enum ShopperStatus {
+    /// Applied, and no admin has decided yet.
+    Pending,
+    Approved,
+    /// May apply again.
+    Rejected,
+    /// May not.
+    Suspended,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "request_status", rename_all = "snake_case"))]
+pub enum RequestStatus {
+    /// Shoppers may make offers.
+    Open,
+    /// Nobody made an offer that the customer accepted in time.
+    Expired,
+    /// By its customer.
+    Cancelled,
+    /// The customer accepted an offer.
+    AwaitingPayment,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "offer_status", rename_all = "snake_case"))]
+pub enum OfferStatus {
+    /// The customer may accept it.
+    Live,
+    /// Its 24 hours are over.
+    Expired,
+    /// By its shopper, or because an admin suspended them.
+    Withdrawn,
+    Accepted,
+    /// The customer chose another offer.
+    Closed,
+    /// The customer cancelled the request.
+    Cancelled,
 }
 
 impl SocialProvider {

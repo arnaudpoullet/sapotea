@@ -2,6 +2,7 @@
 //! nothing may run in the background.
 
 use crate::error::ApiError;
+use crate::handlers::requests;
 use crate::services::Services;
 use crate::{fail, outbox};
 use axum::Router;
@@ -12,10 +13,13 @@ use axum::middleware::{Next, from_fn};
 use axum::response::Response;
 use axum::routing::post;
 use common::model::error::ErrorCode;
-use common::routes::PATH_SEND_EMAILS;
+use common::routes::{PATH_EXPIRE_REQUESTS, PATH_SEND_EMAILS};
 
 pub fn task_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new().route(PATH_SEND_EMAILS, post(send_emails)).layer(from_fn(require_scheduler))
+    Router::new()
+        .route(PATH_SEND_EMAILS, post(send_emails))
+        .route(PATH_EXPIRE_REQUESTS, post(expire_requests))
+        .layer(from_fn(require_scheduler))
 }
 
 async fn require_scheduler(Extension(services): Extension<Services>, request: Request, next: Next) -> Result<Response, ApiError> {
@@ -25,6 +29,11 @@ async fn require_scheduler(Extension(services): Extension<Services>, request: Re
     };
     let accepted = scheduler.accepts(token).await.map_err(|error| fail!("tasks.fetch_google_keys", error))?;
     if accepted { Ok(next.run(request).await) } else { Err(ErrorCode::Unauthorized.into()) }
+}
+
+async fn expire_requests(Extension(services): Extension<Services>) -> Result<StatusCode, ApiError> {
+    requests::expire_due(&services).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn send_emails(Extension(services): Extension<Services>) -> Result<StatusCode, ApiError> {

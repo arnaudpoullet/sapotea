@@ -10,11 +10,12 @@ use axum::{Json, Router};
 use common::dal::audit::NewAuditEntry;
 use common::dal::places;
 use common::dal::sites::{self, Approval};
-use common::model::access::{Access, Permission};
+use common::model::access::Permission;
 use common::model::audit::AuditAction;
 use common::model::auth::AuthUser;
 use common::model::enums::{SiteKind, SiteStatus};
 use common::model::error::ErrorCode;
+use common::model::organisation::Membership;
 use common::model::site::{Active, AdminSite, Site, SiteDetails};
 use common::routes::{PATH_CARRIER_SITE, PATH_SITE, PATH_SITE_ACTIVE, PATH_SITE_APPROVAL, PATH_SITES};
 use sqlx::{Postgres, Transaction};
@@ -67,10 +68,8 @@ async fn check(services: &Services, details: &SiteDetails) -> Result<(), ApiErro
     valid(exists)
 }
 
-async fn list(Extension(services): Extension<Services>, Extension(access): Extension<Access>, Ids(organisation_id): Ids<Uuid>) -> Result<Json<Vec<Site>>, ApiError> {
-    let list = sites::visible(&services.pool, organisation_id, &access)
-        .await
-        .map_err(|error| fail!("sites.list", error, %organisation_id))?;
+async fn list(Extension(services): Extension<Services>, Extension(membership): Extension<Membership>, Ids(organisation_id): Ids<Uuid>) -> Result<Json<Vec<Site>>, ApiError> {
+    let list = sites::visible(&services.pool, &membership).await.map_err(|error| fail!("sites.list", error, %organisation_id))?;
     Ok(Json(list))
 }
 

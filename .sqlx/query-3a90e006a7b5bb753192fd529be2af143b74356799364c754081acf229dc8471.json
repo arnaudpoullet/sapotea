@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.organisation_id FROM shoppers s JOIN memberships m ON m.organisation_id = s.organisation_id\n         WHERE m.user_id = $1 AND 'owner' = ANY (m.roles)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "organisation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shoppers",
+            "name": "organisation_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3a90e006a7b5bb753192fd529be2af143b74356799364c754081acf229dc8471"
+}

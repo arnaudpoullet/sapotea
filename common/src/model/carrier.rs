@@ -4,7 +4,8 @@ use uuid::Uuid;
 
 const MAX_LEAD_DAYS: i32 = 365;
 
-/// Says that a carrier delivers in a city, how, and how fast.
+/// Says that a carrier delivers in a city, how, and how fast once the parcel is in the country.
+/// The transport itself is in the rate card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeliveryZone {
     pub city_id: Uuid,

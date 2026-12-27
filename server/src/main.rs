@@ -1,6 +1,7 @@
 use backtrace::Backtrace;
 use common::dal::users;
 use leptos::prelude::{LeptosOptions, get_configuration};
+use server::handlers::requests;
 use server::services::{Services, required};
 use server::{db, is_local_env, observe, outbox, router};
 use std::time::Duration;
@@ -67,6 +68,7 @@ async fn main() {
 async fn serve(listener: TcpListener, options: LeptosOptions, services: Services) {
     if is_local_env() {
         observe::spawn(outbox::poll(services.clone()));
+        observe::spawn(requests::poll(services.clone()));
     }
     let (signal, mut signalled) = watch::channel(false);
     observe::spawn(async move {

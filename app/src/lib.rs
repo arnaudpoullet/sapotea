@@ -1,6 +1,8 @@
 mod account;
 mod auth;
+mod locate;
 pub mod paths;
+mod requests;
 
 include!(concat!(env!("OUT_DIR"), "/i18n/mod.rs"));
 
@@ -8,11 +10,12 @@ use crate::account::Account;
 use crate::auth::{AccountMenu, Confirm, ForgotPassword, Login, Register, ResetPassword, provide_user};
 use crate::i18n::{Locale, td, td_string};
 use crate::paths::Page;
+use crate::requests::{NewRequestPage, RequestPage, Requests};
 use leptos::prelude::*;
 use leptos_meta::{HashedStylesheet, Html, Link, MetaTags, Title, provide_meta_context};
-use leptos_router::StaticSegment;
 use leptos_router::components::{A, Outlet, ParentRoute, Route, Router, Routes};
 use leptos_router::hooks::use_location;
+use leptos_router::{ParamSegment, StaticSegment};
 
 const APP_NAME: &str = "Sapotea";
 
@@ -55,6 +58,9 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment(paths::FORGOT_FR) view=ForgotPassword/>
                     <Route path=StaticSegment(paths::RESET_FR) view=ResetPassword/>
                     <Route path=StaticSegment(paths::ACCOUNT_FR) view=Account/>
+                    <Route path=StaticSegment(paths::REQUESTS_FR) view=Requests/>
+                    <Route path=StaticSegment(paths::NEW_REQUEST_FR) view=NewRequestPage/>
+                    <Route path=(StaticSegment(paths::REQUESTS_FR), ParamSegment("id")) view=RequestPage/>
                 </ParentRoute>
                 <ParentRoute path=StaticSegment(paths::EN) view=|| view! { <LocaleLayout locale=Locale::en/> }>
                     <Route path=StaticSegment("") view=Home/>
@@ -65,6 +71,9 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment(paths::FORGOT_EN) view=ForgotPassword/>
                     <Route path=StaticSegment(paths::RESET_EN) view=ResetPassword/>
                     <Route path=StaticSegment(paths::ACCOUNT_EN) view=Account/>
+                    <Route path=StaticSegment(paths::REQUESTS_EN) view=Requests/>
+                    <Route path=StaticSegment(paths::NEW_REQUEST_EN) view=NewRequestPage/>
+                    <Route path=(StaticSegment(paths::REQUESTS_EN), ParamSegment("id")) view=RequestPage/>
                 </ParentRoute>
             </Routes>
         </Router>
@@ -83,11 +92,12 @@ fn LocaleLayout(locale: Locale) -> impl IntoView {
     view! {
         <Html attr:lang=code/>
         <Link rel="manifest" href=format!("/manifest.{code}.webmanifest")/>
-        <header class="flex items-center gap-4 p-4">
+        <header class="flex flex-wrap items-center gap-4 p-4">
             <span class="font-bold text-brand">{APP_NAME}</span>
-            <nav class="flex grow gap-4">
+            <nav class="flex grow flex-wrap gap-4">
                 <A href=Page::Home.path(locale) exact=true>{td!(locale, common.home)}</A>
                 <A href=Page::About.path(locale)>{td!(locale, common.about)}</A>
+                <A href=Page::Requests.path(locale)>{td!(locale, requests.title)}</A>
             </nav>
             <AccountMenu/>
             <a href=move || paths::translate(&pathname.get(), locale, other) hreflang=other_code lang=other_code>

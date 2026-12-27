@@ -22,5 +22,39 @@
     "other_number": "This isn't the number in your Sapotea account. Enter this phone's number in your account, then try again.",
     "taken": "This number is already verified for another Sapotea account, and a number works for one account only.",
     "not_yours": "If this account isn't yours, reply to this message."
+  },
+  "notifications": {
+    "offer_received": {
+      "subject": "You received an offer for %{product}",
+      "body": "Hello %{name},\n\nA shopper made you an offer for: %{product}.\n\nCompare the prices and delivery times, by air or by sea, then choose:\n\n%{link}\n\nAn offer is valid for 24 hours."
+    },
+    "offer_accepted": {
+      "subject": "Your offer for %{product} is accepted",
+      "body": "Hello %{name},\n\nThe customer accepted your offer for: %{product}.\n\nDon't buy anything yet: we will tell you when the customer has paid.\n\n%{link}"
+    },
+    "offer_cancelled": {
+      "subject": "The customer cancelled their request for %{product}",
+      "body": "Hello %{name},\n\nThe customer cancelled their request for: %{product}. They had accepted your offer, but had not paid yet.\n\nDon't buy anything. Other requests are waiting for you:\n\n%{link}"
+    },
+    "request_reopened": {
+      "subject": "Your request for %{product} is open again",
+      "body": "Hello %{name},\n\nThe shopper whose offer you accepted for: %{product} is no longer available. You have nothing to pay.\n\nYour request is open again, and other shoppers can make you an offer:\n\n%{link}"
+    },
+    "request_expired": {
+      "subject": "Your request for %{product} has expired",
+      "body": "Hello %{name},\n\nYour request for: %{product} has expired.\n\nYou can send it again in one click:\n\n%{link}"
+    },
+    "shopper_approved": {
+      "subject": "You are a shopper on Sapotea",
+      "body": "Hello %{name},\n\nYour application is accepted. You can make offers now:\n\n%{link}"
+    },
+    "shopper_rejected": {
+      "subject": "Your shopper application",
+      "body": "Hello %{name},\n\nWe did not accept your application. You can complete it and send it again:\n\n%{link}"
+    },
+    "shopper_suspended": {
+      "subject": "Your shopper account is suspended",
+      "body": "Hello %{name},\n\nYour shopper account is suspended: you can no longer make offers. Your own requests do not change.\n\n%{link}"
+    }
   }
 }

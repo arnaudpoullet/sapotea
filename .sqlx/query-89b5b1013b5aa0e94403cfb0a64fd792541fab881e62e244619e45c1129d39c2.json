@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT organisation_id, version, origin, destination, mode AS \"mode: TransportMode\", currency,\n                  extract(epoch FROM valid_from)::bigint AS \"valid_from!\", extract(epoch FROM valid_until)::bigint AS valid_until,\n                  lead_days_min, lead_days_max\n           FROM rate_cards WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "organisation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "organisation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "destination",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "destination"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mode: TransportMode",
+        "type_info": {
+          "Custom": {
+            "name": "transport_mode",
+            "kind": {
+              "Enum": [
+                "air",
+                "sea"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "valid_from!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "valid_until",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "lead_days_min",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "lead_days_min"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "lead_days_max",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "lead_days_max"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "89b5b1013b5aa0e94403cfb0a64fd792541fab881e62e244619e45c1129d39c2"
+}

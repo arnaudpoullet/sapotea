@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE offers SET status = 'expired' WHERE request_id = $1 AND status = 'live'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "04fbd489f7a7394013fbf2b76a73b1545928985ad2b6f2187317bfc0b459ddb7"
+}

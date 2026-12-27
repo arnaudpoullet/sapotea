@@ -31,6 +31,7 @@
   "support": "support",
   "pickup_point": "pickup point",
   "courier": "courier",
+  "associate": "associate",
   "roles": "Roles",
   "save": "Save",
   "edit": "Edit",
@@ -63,7 +64,7 @@
   "no_zone": "No delivery zone yet. Customers are only offered carriers that deliver in their city.",
   "invalid_phone": "Enter a phone number with its country code, such as +221 77 123 45 67.",
   "days_unit": "days",
-  "days_min": "At least (days)",
-  "days_max": "At most (days)",
+  "days_min": "At least (days after arrival in the country)",
+  "days_max": "At most (days after arrival in the country)",
   "pickup_site": "Pickup point"
 }

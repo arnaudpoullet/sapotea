@@ -1,0 +1,97 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name, kind AS \"kind: SurchargeKind\", amount, delivery_mode AS \"delivery_mode: DeliveryMode\", city_id\n           FROM surcharges WHERE rate_card_id = $1 ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "surcharges",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: SurchargeKind",
+        "type_info": {
+          "Custom": {
+            "name": "surcharge_kind",
+            "kind": {
+              "Enum": [
+                "fixed",
+                "percent",
+                "per_kg"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "surcharges",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "surcharges",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "delivery_mode: DeliveryMode",
+        "type_info": {
+          "Custom": {
+            "name": "delivery_mode",
+            "kind": {
+              "Enum": [
+                "home",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "surcharges",
+            "name": "delivery_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "city_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "surcharges",
+            "name": "city_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "1c2de961a7240d8de30cfaeebcbca4cc7088b4b8a5057f8d928366ff7f60ef26"
+}

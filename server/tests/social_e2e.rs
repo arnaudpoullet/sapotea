@@ -218,6 +218,9 @@ async fn a_provider_error_reveals_nothing() {
     let app = app_with_google(google_profile()).await;
     let response = sign_in(&app, SocialProvider::Google, "/en", "bad").await;
     assert_eq!(location(&response), "/en/login?login_error=social_login_failed");
+    // Trying again still leads to the page they wanted.
+    let response = sign_in(&app, SocialProvider::Google, "/en/my-requests/1", "bad").await;
+    assert_eq!(location(&response), "/en/login?next=/en/my-requests/1&login_error=social_login_failed");
     assert!(!has_session(&response));
 }
 

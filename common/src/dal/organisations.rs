@@ -1,15 +1,18 @@
 use crate::model::access::{Access, SiteScope};
-use crate::model::enums::OrganisationRole;
+use crate::model::enums::{OrganisationKind, OrganisationRole, ShopperStatus};
 use crate::model::organisation::{Member, Membership, OrganisationSummary, ReceivedInvitation, SentInvitation};
 use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
-/// Creates an organisation that waits for its owner to accept.
+/// Creates a carrier that waits for its owner to accept.
 pub async fn create(connection: &mut PgConnection, id: Uuid, name: &str, owner_email: &str) -> Result<(), sqlx::Error> {
-    sqlx::query!("INSERT INTO organisations (id, name) VALUES ($1, $2)", id, name).execute(&mut *connection).await?;
+    sqlx::query!("INSERT INTO organisations (id, name, kind) VALUES ($1, $2, 'carrier')", id, name)
+        .execute(&mut *connection)
+        .await?;
     invite(connection, id, owner_email, &Access::owner()).await
 }
 
+/// Every carrier.
 pub async fn list(pool: &PgPool) -> Result<Vec<OrganisationSummary>, sqlx::Error> {
     sqlx::query_as!(
         OrganisationSummary,
@@ -19,7 +22,7 @@ pub async fn list(pool: &PgPool) -> Result<Vec<OrganisationSummary>, sqlx::Error
                   (SELECT i.email FROM invitations i WHERE i.organisation_id = o.id AND 'owner' = ANY (i.roles)) AS invited_owner_email,
                   (SELECT count(*) FROM memberships m WHERE m.organisation_id = o.id) AS "member_count!",
                   o.activated_at IS NOT NULL AS "active!", o.preferred
-           FROM organisations o ORDER BY o.name, o.id"#
+           FROM organisations o WHERE o.kind = 'carrier' ORDER BY o.name, o.id"#
     )
     .fetch_all(pool)
     .await
@@ -156,32 +159,29 @@ pub async fn set_access(connection: &mut PgConnection, organisation_id: Uuid, us
 }
 
 /// `None` for someone who is not a member.
-pub async fn access(pool: &PgPool, organisation_id: Uuid, user_id: Uuid) -> Result<Option<Access>, sqlx::Error> {
-    sqlx::query!(
-        r#"SELECT m.roles AS "roles: Vec<OrganisationRole>", m.all_sites,
-                  ARRAY(SELECT s.site_id FROM membership_sites s
-                        WHERE s.organisation_id = m.organisation_id AND s.user_id = m.user_id ORDER BY s.site_id) AS "sites!"
-           FROM memberships m WHERE m.organisation_id = $1 AND m.user_id = $2"#,
-        organisation_id,
-        user_id
-    )
-    .map(|row| stored(row.roles, row.all_sites, row.sites))
-    .fetch_optional(pool)
-    .await
+pub async fn membership(pool: &PgPool, user_id: Uuid, organisation_id: Uuid) -> Result<Option<Membership>, sqlx::Error> {
+    Ok(find_memberships(pool, user_id, Some(organisation_id)).await?.pop())
 }
 
 pub async fn memberships(pool: &PgPool, user_id: Uuid) -> Result<Vec<Membership>, sqlx::Error> {
+    find_memberships(pool, user_id, None).await
+}
+
+async fn find_memberships(pool: &PgPool, user_id: Uuid, organisation_id: Option<Uuid>) -> Result<Vec<Membership>, sqlx::Error> {
     sqlx::query!(
-        r#"SELECT o.id, o.name, m.roles AS "roles: Vec<OrganisationRole>", m.all_sites,
+        r#"SELECT o.id, o.name, o.kind AS "kind: OrganisationKind", p.status AS "shopper?: ShopperStatus", m.roles AS "roles: Vec<OrganisationRole>", m.all_sites,
                   ARRAY(SELECT s.site_id FROM membership_sites s
                         WHERE s.organisation_id = m.organisation_id AND s.user_id = m.user_id ORDER BY s.site_id) AS "sites!"
-           FROM memberships m JOIN organisations o ON o.id = m.organisation_id
-           WHERE m.user_id = $1 ORDER BY o.name, o.id"#,
-        user_id
+           FROM memberships m JOIN organisations o ON o.id = m.organisation_id LEFT JOIN shoppers p ON p.organisation_id = o.id
+           WHERE m.user_id = $1 AND ($2::uuid IS NULL OR o.id = $2) ORDER BY o.name, o.id"#,
+        user_id,
+        organisation_id,
     )
     .map(|row| Membership {
         organisation_id: row.id,
         organisation_name: row.name,
+        kind: row.kind,
+        shopper: row.shopper,
         access: stored(row.roles, row.all_sites, row.sites),
     })
     .fetch_all(pool)

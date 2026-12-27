@@ -12,7 +12,7 @@ async fn an_admin_changes_settings_and_leaves_a_trace() {
     let app = TestApp::new().await;
     let admin = admin(&app).await;
     let initial: Settings = json(app.get(ABS_ADMIN_SETTINGS, Some(&admin)).await).await;
-    assert_eq!(initial.fields().map(|(_, value)| value), [800, 8000, 200, 168, 24, 12, 4, 3, 2]);
+    assert_eq!(initial.fields().map(|(_, value)| value), [800, 8000, 200, 168, 5, 24, 12, 4, 3, 2]);
 
     let changed = Settings {
         commission_bps: 1000,

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM rate_rules WHERE rate_card_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "34b5ba9ba008e3fd4919bb279f2037d783c2ff17d9376b6bee1e43466d70fd8a"
+}

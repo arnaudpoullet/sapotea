@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM rate_cards\n         WHERE organisation_id = $1 AND origin = $2 AND destination = $3 AND mode = $4\n           AND valid_from <= now() AND (valid_until IS NULL OR valid_until > now())\n         ORDER BY valid_from DESC, created_at DESC, id LIMIT 1 FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rate_cards",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "transport_mode",
+            "kind": {
+              "Enum": [
+                "air",
+                "sea"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ad143e5aed9c1b36bccacf9c6010b279f2b79206489af528dc1256804c004f62"
+}

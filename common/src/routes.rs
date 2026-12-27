@@ -1,4 +1,4 @@
-use crate::model::enums::{DeliveryMode, Locale, SocialProvider};
+use crate::model::enums::{DeliveryMode, Locale, RequestStatus, SocialProvider};
 use const_format::concatcp;
 use uuid::Uuid;
 
@@ -13,8 +13,23 @@ pub const SEGMENT_REGISTER_FR: &str = "inscription";
 pub const SEGMENT_REGISTER_EN: &str = "register";
 pub const PAGE_REGISTER_FR: &str = concatcp!("/", SEGMENT_FR, "/", SEGMENT_REGISTER_FR);
 pub const PAGE_REGISTER_EN: &str = concatcp!("/", SEGMENT_EN, "/", SEGMENT_REGISTER_EN);
+pub const SEGMENT_ACCOUNT_FR: &str = "compte";
+pub const SEGMENT_ACCOUNT_EN: &str = "account";
+pub const PAGE_ACCOUNT_FR: &str = concatcp!("/", SEGMENT_FR, "/", SEGMENT_ACCOUNT_FR);
+pub const PAGE_ACCOUNT_EN: &str = concatcp!("/", SEGMENT_EN, "/", SEGMENT_ACCOUNT_EN);
 pub const PAGE_FORGOT_FR: &str = concatcp!("/", SEGMENT_FR, "/", SEGMENT_FORGOT_FR);
 pub const PAGE_FORGOT_EN: &str = concatcp!("/", SEGMENT_EN, "/", SEGMENT_FORGOT_EN);
+
+pub const SEGMENT_REQUESTS_FR: &str = "mes-demandes";
+pub const SEGMENT_REQUESTS_EN: &str = "my-requests";
+
+/// A customer's page about one request.
+pub fn page_request(locale: Locale, request_id: Uuid) -> String {
+    match locale {
+        Locale::Fr => format!("/{SEGMENT_FR}/{SEGMENT_REQUESTS_FR}/{request_id}"),
+        Locale::En => format!("/{SEGMENT_EN}/{SEGMENT_REQUESTS_EN}/{request_id}"),
+    }
+}
 
 pub const API_BASE: &str = "/api";
 
@@ -23,6 +38,30 @@ pub const PATH_HEALTH: &str = "/health";
 
 /// Countries, currencies and cities. Public: the first page of a customer needs them.
 pub const PATH_PLACES: &str = "/places";
+
+/// Types of goods and package sizes. Public.
+pub const PATH_CATALOGUE: &str = "/catalogue";
+
+/// What shops sell, and where carriers deliver. Public.
+pub const PATH_STORES: &str = "/stores";
+pub const PATH_DESTINATIONS: &str = "/destinations";
+
+/// A customer's requests
+pub const PATH_REQUESTS: &str = "/requests";
+pub const PATH_REQUEST: &str = "/requests/{request_id}";
+pub const PATH_REQUEST_CANCELLATION: &str = "/requests/{request_id}/cancellation";
+pub const PATH_REQUEST_RESUBMISSION: &str = "/requests/{request_id}/resubmission";
+
+pub const PATH_REQUEST_OFFERS: &str = "/requests/{request_id}/offers";
+pub const PATH_REQUEST_ACCEPTANCE: &str = "/requests/{request_id}/acceptance";
+
+/// In the back-office.
+pub const PATH_SHOPPER_APPLICATION: &str = "/shopper-application";
+/// Nested in an approved shopper organisation, like `PATH_REQUESTS` and `PATH_REQUEST_OFFERS`.
+/// The commission and advance, to show a shopper what they will receive.
+pub const PATH_SHOPPER_TERMS: &str = "/terms";
+pub const PATH_OWN_OFFERS: &str = "/offers";
+pub const PATH_OWN_OFFER: &str = "/offers/{offer_id}";
 
 pub const AUTH_BASE: &str = "/auth";
 pub const PATH_REGISTER: &str = "/register";
@@ -47,6 +86,7 @@ pub const WEBHOOKS_BASE: &str = "/webhooks";
 pub const PATH_WHATSAPP: &str = "/whatsapp";
 pub const TASKS_BASE: &str = "/tasks";
 pub const PATH_SEND_EMAILS: &str = "/send-emails";
+pub const PATH_EXPIRE_REQUESTS: &str = "/expire-requests";
 
 /// Back-office
 pub const PATH_ACCEPT_INVITATION: &str = "/invitations/{invitation_id}/accept";
@@ -65,7 +105,17 @@ pub const PATH_SITE_ACTIVE: &str = "/sites/{site_id}/active";
 pub const PATH_DELIVERY_ZONES: &str = "/delivery-zones";
 pub const PATH_DELIVERY_ZONE: &str = "/delivery-zones/{city_id}/{mode}";
 
+/// Nested in an organisation. Admins use `PATH_ADMIN_RATE_CARDS`.
+pub const PATH_RATE_CARDS: &str = "/rate-cards";
+
 /// Admin
+pub const PATH_ADMIN_RATE_CARDS: &str = "/organisations/{organisation_id}/rate-cards";
+pub const PATH_ADMIN_RATE_CARD: &str = "/organisations/{organisation_id}/rate-cards/{rate_card_id}";
+pub const PATH_SHOPPERS: &str = "/shoppers";
+pub const PATH_SHOPPER_STATUS: &str = "/shoppers/{organisation_id}/status";
+pub const PATH_SUSPENSION: &str = "/users/{user_id}/suspension";
+pub const PATH_GOODS_TYPES: &str = "/goods-types";
+pub const PATH_PACKAGE_SIZES: &str = "/package-sizes";
 pub const PATH_CARRIER_STATUS: &str = "/organisations/{organisation_id}/status";
 /// The number is in the body, because URLs are logged.
 pub const PATH_PHONE_RELEASE: &str = "/phone/release";
@@ -82,9 +132,21 @@ pub const PATH_AUDIT: &str = "/audit";
 
 /// Absolute paths, used by clients.
 pub const ABS_SOCIAL_PROVIDERS: &str = concatcp!(API_BASE, AUTH_BASE, PATH_SOCIAL_PROVIDERS);
+/// Where a login leads.
+pub const QUERY_NEXT: &str = "next";
 /// Holds the `ErrorCode` when a social login fails.
 pub const QUERY_LOGIN_ERROR: &str = "login_error";
 pub const ABS_PLACES: &str = concatcp!(API_BASE, PATH_PLACES);
+pub const ABS_STORES: &str = concatcp!(API_BASE, PATH_STORES);
+pub const ABS_REQUESTS: &str = concatcp!(API_BASE, PATH_REQUESTS);
+pub const ABS_SHOPPER_APPLICATION: &str = concatcp!(API_BASE, BACKOFFICE_BASE, PATH_SHOPPER_APPLICATION);
+pub const ABS_ADMIN_REQUESTS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_REQUESTS);
+pub const ABS_EXPIRE_REQUESTS: &str = concatcp!(API_BASE, TASKS_BASE, PATH_EXPIRE_REQUESTS);
+pub const ABS_ADMIN_SHOPPERS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_SHOPPERS);
+pub const ABS_ADMIN_STORES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_STORES);
+pub const ABS_CATALOGUE: &str = concatcp!(API_BASE, PATH_CATALOGUE);
+pub const ABS_ADMIN_GOODS_TYPES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_GOODS_TYPES);
+pub const ABS_ADMIN_PACKAGE_SIZES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_PACKAGE_SIZES);
 pub const ABS_ADMIN_CURRENCIES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_CURRENCIES);
 pub const ABS_ADMIN_COUNTRIES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_COUNTRIES);
 pub const ABS_ADMIN_CITIES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_CITIES);
@@ -112,9 +174,14 @@ pub const ABS_HEALTH: &str = concatcp!(API_BASE, PATH_HEALTH);
 pub const BACKOFFICE_MOUNT: &str = "/backoffice";
 pub const ADMIN_MOUNT: &str = "/admin";
 
+/// Where a shopper organisation finds requests and makes offers.
+pub fn page_shopping(organisation_id: Uuid) -> String {
+    format!("{BACKOFFICE_MOUNT}/organisations/{organisation_id}/shopping")
+}
+
 /// Open with a full page load. Afterwards the user lands on `next`.
 pub fn abs_social_start(provider: SocialProvider, next: &str, locale: Locale) -> String {
-    format!("{ABS_SOCIAL_PROVIDERS}/{}?next={next}&locale={}", provider.as_ref(), locale.as_ref())
+    format!("{ABS_SOCIAL_PROVIDERS}/{}?{QUERY_NEXT}={next}&locale={}", provider.as_ref(), locale.as_ref())
 }
 
 pub fn abs_social_callback(provider: SocialProvider) -> String {
@@ -165,6 +232,87 @@ pub fn abs_delivery_zones(organisation_id: Uuid) -> String {
 pub fn abs_delivery_zone(organisation_id: Uuid, city_id: Uuid, mode: DeliveryMode) -> String {
     let path = PATH_DELIVERY_ZONE.replace("{mode}", mode.as_ref());
     fill(BACKOFFICE_BASE, PATH_ORGANISATION, &path, &[organisation_id, city_id])
+}
+
+pub fn abs_rate_cards(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_RATE_CARDS, &[organisation_id])
+}
+
+pub fn abs_admin_rate_cards(organisation_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_ADMIN_RATE_CARDS, &[organisation_id])
+}
+
+pub fn abs_admin_rate_card(organisation_id: Uuid, rate_card_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_ADMIN_RATE_CARD, &[organisation_id, rate_card_id])
+}
+
+pub fn abs_request(request_id: Uuid) -> String {
+    fill("", "", PATH_REQUEST, &[request_id])
+}
+
+pub fn abs_request_cancellation(request_id: Uuid) -> String {
+    fill("", "", PATH_REQUEST_CANCELLATION, &[request_id])
+}
+
+pub fn abs_request_resubmission(request_id: Uuid) -> String {
+    fill("", "", PATH_REQUEST_RESUBMISSION, &[request_id])
+}
+
+/// Where goods bought in a country can be delivered.
+pub fn abs_destinations(origin: &str) -> String {
+    format!("{API_BASE}{PATH_DESTINATIONS}?origin={origin}")
+}
+
+pub fn abs_request_offers(request_id: Uuid) -> String {
+    fill("", "", PATH_REQUEST_OFFERS, &[request_id])
+}
+
+pub fn abs_request_acceptance(request_id: Uuid) -> String {
+    fill("", "", PATH_REQUEST_ACCEPTANCE, &[request_id])
+}
+
+/// Open requests, for one store or one country if given.
+pub fn abs_shopper_requests(organisation_id: Uuid, store_id: Option<Uuid>, country: Option<&str>) -> String {
+    let store_id = store_id.map(|id| format!("store_id={id}"));
+    let country = country.map(|code| format!("country={code}"));
+    let filters: Vec<String> = store_id.into_iter().chain(country).collect();
+    let path = fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_REQUESTS, &[organisation_id]);
+    format!("{path}?{}", filters.join("&"))
+}
+
+/// Where a shopper makes an offer for a request.
+pub fn abs_shopper_offers(organisation_id: Uuid, request_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_REQUEST_OFFERS, &[organisation_id, request_id])
+}
+
+pub fn abs_own_offers(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_OWN_OFFERS, &[organisation_id])
+}
+
+pub fn abs_shopper_offer(organisation_id: Uuid, offer_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_OWN_OFFER, &[organisation_id, offer_id])
+}
+
+pub fn abs_shopper_terms(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHOPPER_TERMS, &[organisation_id])
+}
+
+pub fn abs_admin_request(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST, &[request_id])
+}
+
+/// Pages start at 0.
+pub fn abs_admin_requests(status: Option<RequestStatus>, page: i64) -> String {
+    let status = status.map(|status| format!("&status={}", status.as_ref())).unwrap_or_default();
+    format!("{ABS_ADMIN_REQUESTS}?page={page}{status}")
+}
+
+pub fn abs_shopper_status(organisation_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_SHOPPER_STATUS, &[organisation_id])
+}
+
+pub fn abs_suspension(user_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_SUSPENSION, &[user_id])
 }
 
 pub fn abs_carrier_status(organisation_id: Uuid) -> String {

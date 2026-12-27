@@ -1,0 +1,21 @@
+{
+  "title": "Prices",
+  "hint": "The first rule that fits a parcel gives its price. Contact Sapotea to change them.",
+  "none": "No prices yet. Without them, customers don't see your organisation.",
+  "air": "air",
+  "sea": "sea",
+  "any_goods": "Any goods",
+  "flat": "per parcel",
+  "weight": "per kg",
+  "volumetric_weight": "per volumetric kg",
+  "greater_weight": "per kg, the higher of real and volumetric",
+  "volume": "per m³",
+  "up_to": "up to",
+  "minimum": "minimum",
+  "rounded": "weight charged in steps of",
+  "current": "Applies now",
+  "upcoming": "Upcoming",
+  "past": "No longer applies",
+  "from": "from",
+  "until": "until"
+}

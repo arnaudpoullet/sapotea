@@ -15,7 +15,7 @@ use ui::action::Action;
 use ui::style::{BUTTON, INPUT};
 use uuid::Uuid;
 
-fn mode_name(locale: Locale, mode: DeliveryMode) -> String {
+pub fn mode_name(locale: Locale, mode: DeliveryMode) -> String {
     match mode {
         DeliveryMode::Home => td_string!(locale, common.home).to_string(),
         DeliveryMode::PickupPoint => td_string!(locale, common.pickup_site).to_string(),
@@ -25,10 +25,9 @@ fn mode_name(locale: Locale, mode: DeliveryMode) -> String {
 #[component]
 pub fn ZonesPage() -> impl IntoView {
     organisation_page(|membership| {
-        let access = membership.access;
-        access
+        membership
             .allows(Permission::ZonesView)
-            .then(|| view! { <Zones organisation_id=membership.organisation_id can_manage=access.allows(Permission::ZonesManage)/> })
+            .then(|| view! { <Zones organisation_id=membership.organisation_id can_manage=membership.allows(Permission::ZonesManage)/> })
     })
 }
 

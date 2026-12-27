@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO organisations (id, name, kind) VALUES ($1, $2, 'carrier')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "21631ce96db0253aef749ed35bf198ab730434d8ee8490e0ffaee7285e69524d"
+}

@@ -1,0 +1,290 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.reference, r.status AS \"status: RequestStatus\", extract(epoch FROM r.status_since)::bigint AS \"status_since!\",\n                  extract(epoch FROM r.open_until)::bigint AS \"open_until!\", extract(epoch FROM r.created_at)::bigint AS \"created_at!\",\n                  r.store_id, s.name AS store, r.url, r.product, r.variant, r.quantity, r.city_id, c.name AS city,\n                  r.pickup_point_id, p.name AS \"pickup_point?\", r.resubmitted_as, r.district, r.description, r.landmarks, r.latitude_e6, r.longitude_e6,\n                  r.phone AS \"phone: Phone\"\n           FROM requests r\n           JOIN stores s ON s.id = r.store_id\n           JOIN cities c ON c.id = r.city_id\n           LEFT JOIN sites p ON p.id = r.pickup_point_id\n           WHERE ($1::uuid IS NULL OR r.customer_id = $1) AND ($2::uuid IS NULL OR r.id = $2)\n           ORDER BY r.created_at DESC, r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status: RequestStatus",
+        "type_info": {
+          "Custom": {
+            "name": "request_status",
+            "kind": {
+              "Enum": [
+                "open",
+                "expired",
+                "cancelled",
+                "awaiting_payment"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status_since!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "open_until!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "store_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "store_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "store",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stores",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "product",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "product"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "variant",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "variant"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "quantity",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "city_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "city_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cities",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "pickup_point_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "pickup_point_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "pickup_point?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sites",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "resubmitted_as",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "resubmitted_as"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "district",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "district"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "landmarks",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "landmarks"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "latitude_e6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "latitude_e6"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "longitude_e6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "longitude_e6"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "phone: Phone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "phone"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "72555b336ec6aa4b1a7086ed948fea472a46000fb8f1ca2e717899050a3ca852"
+}

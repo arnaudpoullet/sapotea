@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status AS \"status: RequestStatus\", extract(epoch FROM created_at)::bigint AS \"at!\"\n           FROM request_events WHERE request_id = $1 ORDER BY created_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status: RequestStatus",
+        "type_info": {
+          "Custom": {
+            "name": "request_status",
+            "kind": {
+              "Enum": [
+                "open",
+                "expired",
+                "cancelled",
+                "awaiting_payment"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "request_events",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "26d141db2721a582775bee0be6a351e24b926f9311d44845694561829df29f03"
+}

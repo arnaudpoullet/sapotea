@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE offers SET status = 'withdrawn' WHERE shopper_id = $1 AND (status = 'live' OR (status = 'accepted' AND request_id = ANY($2)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "180a7679c4a5e3e13e009f7cd3423a609da0b76c8744f916745e82207c98fc1d"
+}

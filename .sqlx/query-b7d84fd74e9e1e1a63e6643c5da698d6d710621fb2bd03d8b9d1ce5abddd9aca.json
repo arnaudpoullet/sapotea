@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH zones AS (\n               SELECT z.organisation_id, z.city_id, z.mode\n               FROM delivery_zones z JOIN organisations o ON o.id = z.organisation_id JOIN cities c ON c.id = z.city_id\n               WHERE o.activated_at IS NOT NULL AND EXISTS (\n                   SELECT 1 FROM rate_cards r\n                   WHERE r.organisation_id = o.id AND r.origin = $1 AND r.destination = c.country\n                     AND r.valid_from <= now() AND (r.valid_until IS NULL OR r.valid_until > now())\n               )\n           ), points AS (\n               SELECT DISTINCT s.id, s.city_id, s.name, s.address, s.landmarks\n               FROM sites s JOIN carrier_sites c ON c.site_id = s.id\n               JOIN zones z ON z.organisation_id = c.organisation_id AND z.city_id = s.city_id AND z.mode = 'pickup_point'\n               WHERE s.kind = 'pickup_point' AND s.status = 'active'\n           )\n           SELECT c.id AS city_id, c.country, c.name AS city, EXISTS (SELECT 1 FROM zones z WHERE z.city_id = c.id AND z.mode = 'home') AS \"home!\",\n                  p.id AS \"point_id?\", p.name AS \"point?\", p.address AS \"address?\", p.landmarks AS \"landmarks?\"\n           FROM cities c LEFT JOIN points p ON p.city_id = c.id\n           WHERE p.id IS NOT NULL OR EXISTS (SELECT 1 FROM zones z WHERE z.city_id = c.id AND z.mode = 'home')\n           ORDER BY c.country, lower(c.name), c.id, lower(p.name), p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "city_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cities",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "country",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cities",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cities",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "home!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "point_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sites",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "point?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sites",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "address?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sites",
+            "name": "address"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "landmarks?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sites",
+            "name": "landmarks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b7d84fd74e9e1e1a63e6643c5da698d6d710621fb2bd03d8b9d1ce5abddd9aca"
+}

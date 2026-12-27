@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO package_size_names (package_size_id, locale, name) VALUES ($1, $2, $3)\n             ON CONFLICT (package_size_id, locale) DO UPDATE SET name = EXCLUDED.name",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3102511210585c8a0d50d6cad60186a2e8f5d12f01e3e5618d014e3af7ec00c6"
+}

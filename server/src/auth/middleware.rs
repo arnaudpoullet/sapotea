@@ -8,9 +8,11 @@ use axum::http::header::{CACHE_CONTROL, SET_COOKIE};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use common::dal::{organisations, users};
-use common::model::access::{Access, Permission};
+use common::model::access::Permission;
 use common::model::auth::AuthUser;
+use common::model::enums::ShopperStatus;
 use common::model::error::ErrorCode;
+use common::model::organisation::Membership;
 
 /// Adds the signed-in `AuthUser`, if any, to the request, and renews an ageing session.
 pub async fn load_session(State(services): State<Services>, mut request: Request, next: Next) -> Result<Response, ApiError> {
@@ -60,22 +62,31 @@ pub async fn require_admin(request: Request, next: Next) -> Result<Response, Api
     }
 }
 
-/// For routes under `{organisation_id}`. Adds the user's `Access` to it. Read from
-/// the database each time, so removing a member takes effect at once.
+/// For routes under `{organisation_id}`. Adds the user's `Membership` to it. Read from
+/// the database each time, so removing a member or suspending a shopper takes effect at once.
 pub async fn require_member(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>, parameters: RawPathParams, mut request: Request, next: Next) -> Result<Response, ApiError> {
     let organisation_id = parameters.iter().find(|(name, _)| *name == "organisation_id").and_then(|(_, value)| value.parse().ok());
     let organisation_id = organisation_id.ok_or(ErrorCode::NotFound)?;
-    let access = organisations::access(&services.pool, organisation_id, user.id)
+    let membership = organisations::membership(&services.pool, user.id, organisation_id)
         .await
         .map_err(|error| fail!("auth.require_member", error, %organisation_id))?
         .ok_or(ErrorCode::Forbidden)?;
-    request.extensions_mut().insert(access);
+    request.extensions_mut().insert(membership);
     Ok(next.run(request).await)
 }
 
 /// For routes behind `require_member`: `.layer(from_fn_with_state(Permission::TeamManage, require_permission))`.
-pub async fn require_permission(State(permission): State<Permission>, Extension(access): Extension<Access>, request: Request, next: Next) -> Result<Response, ApiError> {
-    if access.allows(permission) {
+pub async fn require_permission(State(permission): State<Permission>, Extension(membership): Extension<Membership>, request: Request, next: Next) -> Result<Response, ApiError> {
+    if membership.allows(permission) {
+        Ok(next.run(request).await)
+    } else {
+        Err(ErrorCode::Forbidden.into())
+    }
+}
+
+/// For routes behind `require_member`: members of an approved shopper organisation.
+pub async fn require_shopper(Extension(membership): Extension<Membership>, request: Request, next: Next) -> Result<Response, ApiError> {
+    if membership.shopper == Some(ShopperStatus::Approved) && membership.allows(Permission::OffersManage) {
         Ok(next.run(request).await)
     } else {
         Err(ErrorCode::Forbidden.into())

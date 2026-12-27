@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rate_cards\n         SET version = version + 1, origin = $2, destination = $3, mode = $4, currency = $5, valid_from = to_timestamp($6::bigint),\n             valid_until = to_timestamp($7::bigint), lead_days_min = $8, lead_days_max = $9\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "transport_mode",
+            "kind": {
+              "Enum": [
+                "air",
+                "sea"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Int8",
+        "Int8",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9e59fffcbdabd42a71c5f0aefb8caeb9b135a165127c6f85c09b17b378a76a87"
+}

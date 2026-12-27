@@ -2,6 +2,8 @@ use crate::auth::middleware::{require_member, require_permission, require_user};
 use crate::email::{self, checked_email};
 use crate::error::{ApiError, Ids, JsonBody};
 use crate::handlers::carriers::zone_routes;
+use crate::handlers::pricing::rate_routes;
+use crate::handlers::shoppers::{self, application_routes, shopper_routes};
 use crate::handlers::sites::site_routes;
 use crate::outbox;
 use crate::services::Services;
@@ -16,9 +18,9 @@ use common::dal::{organisations, sites, users};
 use common::model::access::{Access, Permission, SiteScope};
 use common::model::audit::AuditAction;
 use common::model::auth::AuthUser;
-use common::model::enums::Locale;
+use common::model::enums::{Locale, ShopperStatus};
 use common::model::error::ErrorCode;
-use common::model::organisation::{BackofficeMe, CreateOrganisationRequest, InviteMemberRequest, InviteRequest, OrganisationSummary, Team};
+use common::model::organisation::{BackofficeMe, CreateOrganisationRequest, InviteMemberRequest, InviteRequest, Membership, OrganisationSummary, Team};
 use common::model::validation::is_valid_name;
 use common::routes::*;
 use sqlx::PgConnection;
@@ -31,10 +33,18 @@ pub fn backoffice_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route(PATH_MEMBER, delete(remove_member).put(change_access))
         .layer(from_fn_with_state(Permission::TeamManage, require_permission));
     let view = Router::new().route(PATH_TEAM, get(team)).layer(from_fn_with_state(Permission::TeamView, require_permission));
-    let organisation = Router::new().merge(view).merge(manage).merge(site_routes()).merge(zone_routes()).layer(from_fn(require_member));
+    let organisation = Router::new()
+        .merge(view)
+        .merge(manage)
+        .merge(site_routes())
+        .merge(zone_routes())
+        .merge(rate_routes())
+        .merge(shopper_routes())
+        .layer(from_fn(require_member));
     Router::new()
         .route(PATH_ME, get(me))
         .route(PATH_ACCEPT_INVITATION, post(accept_invitation))
+        .merge(application_routes())
         .nest(PATH_ORGANISATION, organisation)
         .layer(from_fn(require_user))
 }
@@ -62,6 +72,13 @@ async fn me(Extension(services): Extension<Services>, Extension(user): Extension
 
 async fn accept_invitation(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>, Ids(invitation_id): Ids<Uuid>) -> Result<StatusCode, ApiError> {
     let mut transaction = audit::begin(&services).await?;
+    // Whoever is suspending this person must either find them in the organisation, or keep them out of it.
+    let standing = users::lock_standing(&mut *transaction, user.id)
+        .await
+        .map_err(|error| fail!("organisations.accept_invitation.standing", error))?;
+    if standing.is_none_or(|standing| standing.suspended) {
+        return Err(ErrorCode::AccountSuspended.into());
+    }
     let organisation_id = organisations::accept_invitation(&mut transaction, invitation_id, user.id, &user.email)
         .await
         .map_err(|error| fail!("organisations.accept_invitation", error, %invitation_id))?
@@ -88,12 +105,17 @@ async fn team(Extension(services): Extension<Services>, Ids(organisation_id): Id
 async fn invite_member(
     Extension(services): Extension<Services>,
     Extension(user): Extension<AuthUser>,
+    Extension(membership): Extension<Membership>,
     Ids(organisation_id): Ids<Uuid>,
     headers: HeaderMap,
     JsonBody(request): JsonBody<InviteMemberRequest>,
 ) -> Result<StatusCode, ApiError> {
+    // Sapotea sends the invitation, so an admin must know the shopper first.
+    if membership.shopper.is_some_and(|status| status != ShopperStatus::Approved) {
+        return Err(ErrorCode::Forbidden.into());
+    }
     let email = checked_email(&request.email)?;
-    check_assignable(&request.access)?;
+    check_assignable(&request.access, &membership)?;
     let is_member = organisations::is_member_email(&services.pool, organisation_id, email)
         .await
         .map_err(|error| fail!("organisations.invite_member.is_member", error, %organisation_id))?;
@@ -133,10 +155,14 @@ async fn cancel_invitation(Extension(services): Extension<Services>, Extension(u
 
 async fn remove_member(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>, Ids((organisation_id, user_id)): Ids<(Uuid, Uuid)>) -> Result<StatusCode, ApiError> {
     let mut transaction = audit::begin(&services).await?;
+    let is_shopper = shoppers::lock(&mut transaction, organisation_id).await?;
     let removed = organisations::remove_member(&mut *transaction, organisation_id, user_id)
         .await
         .map_err(|error| fail!("organisations.remove_member", error, %organisation_id))?;
     found(removed)?;
+    if is_shopper {
+        shoppers::close_if_deserted(&services, &mut transaction, organisation_id, user.id).await?;
+    }
     let entry = NewAuditEntry {
         organisation_id: Some(organisation_id),
         subject_id: Some(user_id),
@@ -149,10 +175,11 @@ async fn remove_member(Extension(services): Extension<Services>, Extension(user)
 async fn change_access(
     Extension(services): Extension<Services>,
     Extension(user): Extension<AuthUser>,
+    Extension(membership): Extension<Membership>,
     Ids((organisation_id, user_id)): Ids<(Uuid, Uuid)>,
     JsonBody(request): JsonBody<Access>,
 ) -> Result<StatusCode, ApiError> {
-    check_assignable(&request)?;
+    check_assignable(&request, &membership)?;
     let mut transaction = audit::begin(&services).await?;
     check_sites(&mut transaction, organisation_id, &request).await?;
     let changed = organisations::set_access(&mut transaction, organisation_id, user_id, &request)
@@ -170,8 +197,8 @@ async fn change_access(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn check_assignable(access: &Access) -> Result<(), ApiError> {
-    if access.is_assignable() { Ok(()) } else { Err(ErrorCode::InvalidValue.into()) }
+fn check_assignable(access: &Access, membership: &Membership) -> Result<(), ApiError> {
+    if access.is_assignable(membership.kind) { Ok(()) } else { Err(ErrorCode::InvalidValue.into()) }
 }
 
 /// A member can only be limited to sites that their organisation uses.

@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO memberships (organisation_id, user_id, roles, all_sites) VALUES ($1, $2, $3, true)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "organisation_role[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "organisation_role",
+                  "kind": {
+                    "Enum": [
+                      "owner",
+                      "operations",
+                      "finance",
+                      "support",
+                      "pickup_point",
+                      "courier",
+                      "associate"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5765b901c4818080cf85f0a9c2508ddcb3e723a64b8ecacbe2f775bedcb5a8e3"
+}

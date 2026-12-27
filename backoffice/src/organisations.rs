@@ -1,8 +1,9 @@
 use crate::i18n::{Locale, t, td_string, use_i18n};
 use crate::session::{error_text, stored_locale};
+use crate::shopper::ShopperSection;
 use common::client;
 use common::model::access::{Access, Permission, SiteScope};
-use common::model::enums::OrganisationRole;
+use common::model::enums::{OrganisationKind, OrganisationRole};
 use common::model::error::ErrorCode;
 use common::model::organisation::{BackofficeMe, InviteMemberRequest, Member, Membership, SentInvitation, Team};
 use common::model::site::Site;
@@ -25,6 +26,7 @@ fn role_name(locale: Locale, role: OrganisationRole) -> String {
         OrganisationRole::Support => td_string!(locale, common.support).to_string(),
         OrganisationRole::PickupPoint => td_string!(locale, common.pickup_point).to_string(),
         OrganisationRole::Courier => td_string!(locale, common.courier).to_string(),
+        OrganisationRole::Associate => td_string!(locale, common.associate).to_string(),
     }
 }
 
@@ -51,7 +53,7 @@ fn AccessFields(access: RwSignal<Access>, sites: RwSignal<Option<Vec<Site>>>) ->
             </label>
         }
     };
-    let roles = OrganisationRole::iter().filter(|role| *role != OrganisationRole::Owner);
+    let roles = OrganisationRole::iter().filter(|role| role.exists_in(OrganisationKind::Carrier) && *role != OrganisationRole::Owner);
     view! {
         <fieldset class="flex w-full flex-wrap gap-4">
             <legend>{t!(i18n, common.roles)}</legend>
@@ -113,7 +115,8 @@ pub fn Home() -> impl IntoView {
             </li>
         }
     });
-    let memberships = memberships.into_iter().map(|membership| {
+    // The section below shows the shopper organisations.
+    let carriers = memberships.into_iter().filter(|membership| membership.kind == OrganisationKind::Carrier).map(|membership| {
         view! {
             <li>
                 <A href=format!("{BACKOFFICE_MOUNT}/organisations/{}", membership.organisation_id) attr:class="text-brand underline">{membership.organisation_name}</A>
@@ -122,8 +125,9 @@ pub fn Home() -> impl IntoView {
     });
     view! {
         {nothing.then(|| view! { <p>{t!(i18n, common.no_organisation)}</p> })}
-        <ul class="flex flex-col gap-4">{invitations.collect_view()} {memberships.collect_view()}</ul>
+        <ul class="flex flex-col gap-4">{invitations.collect_view()} {carriers.collect_view()}</ul>
         <p role="alert">{move || error.get().map(|code| error_text(i18n.get_locale(), code))}</p>
+        <section class="my-8 flex flex-col gap-4"><ShopperSection/></section>
     }
 }
 
@@ -138,7 +142,7 @@ pub fn organisation_page<V: IntoView + 'static>(content: impl Fn(Membership) -> 
     move || match membership() {
         Some(membership) => view! {
             <h1 class="text-3xl">{membership.organisation_name.clone()}</h1>
-            <Sections id=membership.organisation_id access=membership.access.clone()/>
+            <Sections membership=membership.clone()/>
             {content(membership)}
         }
         .into_any(),
@@ -148,25 +152,28 @@ pub fn organisation_page<V: IntoView + 'static>(content: impl Fn(Membership) -> 
 
 /// Links to the organisation's pages that the member may open.
 #[component]
-fn Sections(id: Uuid, access: Access) -> impl IntoView {
+fn Sections(membership: Membership) -> impl IntoView {
     let i18n = use_i18n();
+    let id = membership.organisation_id;
+    // A shopper organisation has one page for now.
+    let allows = |permission| membership.kind == OrganisationKind::Carrier && membership.allows(permission);
     let base = format!("{BACKOFFICE_MOUNT}/organisations/{id}");
     let class = "text-brand underline";
     view! {
         <nav class="my-4 flex flex-wrap gap-4">
-            {access.allows(Permission::TeamView).then(|| view! { <A href=base.clone() exact=true attr:class=class>{t!(i18n, common.team)}</A> })}
-            {access.allows(Permission::SitesView).then(|| view! { <A href=format!("{base}/sites") attr:class=class>{t!(i18n, common.sites)}</A> })}
-            {access.allows(Permission::ZonesView).then(|| view! { <A href=format!("{base}/delivery-zones") attr:class=class>{t!(i18n, common.zones)}</A> })}
+            {allows(Permission::TeamView).then(|| view! { <A href=base.clone() exact=true attr:class=class>{t!(i18n, common.team)}</A> })}
+            {allows(Permission::SitesView).then(|| view! { <A href=format!("{base}/sites") attr:class=class>{t!(i18n, common.sites)}</A> })}
+            {allows(Permission::ZonesView).then(|| view! { <A href=format!("{base}/delivery-zones") attr:class=class>{t!(i18n, common.zones)}</A> })}
+            {allows(Permission::RatesView).then(|| view! { <A href=format!("{base}/rates") attr:class=class>{t!(i18n, rates.title)}</A> })}
         </nav>
     }
 }
 
 #[component]
 pub fn TeamPage() -> impl IntoView {
-    organisation_page(|Membership { organisation_id, access, .. }| {
-        access
-            .allows(Permission::TeamView)
-            .then(|| view! { <TeamView organisation_id can_manage=access.allows(Permission::TeamManage)/> })
+    organisation_page(|membership| {
+        let shown = membership.kind == OrganisationKind::Carrier && membership.allows(Permission::TeamView);
+        shown.then(|| view! { <TeamView organisation_id=membership.organisation_id can_manage=membership.allows(Permission::TeamManage)/> })
     })
 }
 
