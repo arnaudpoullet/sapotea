@@ -1,16 +1,20 @@
 use crate::session::error_text;
 use common::client;
 use common::format::{duration, money};
-use common::model::enums::{DeliveryMode, OfferStatus, RequestStatus, TransportMode};
+use common::model::enums::{DeliveryMode, OfferStatus, PayoutStatus, RequestStatus, TransportMode};
+use common::model::error::ErrorCode;
+use common::model::money::parse;
+use common::model::order::{AdminOrder, ItemPrice};
 use common::model::places::EURO;
 use common::model::request::{AdminOffer, AdminRequest, AdminRequestDetail, Destination};
-use common::routes::{ADMIN_MOUNT, abs_admin_request, abs_admin_requests};
+use common::routes::{ADMIN_MOUNT, abs_admin_request, abs_admin_requests, abs_order_price};
+use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
 use strum::IntoEnumIterator;
 use ui::action::Action;
-use ui::style::{INPUT, LINK};
+use ui::style::{BUTTON, INPUT, LINK};
 use ui::time::now;
 use uuid::Uuid;
 
@@ -21,13 +25,17 @@ fn status_name(status: RequestStatus) -> &'static str {
         RequestStatus::Open => "open",
         RequestStatus::Expired => "expired",
         RequestStatus::Cancelled => "cancelled",
-        RequestStatus::AwaitingPayment => "awaiting payment",
+        RequestStatus::Paid => "paid",
+        RequestStatus::Confirmed => "available, not bought yet",
+        RequestStatus::Ordered => "ordered",
+        RequestStatus::Refunded => "refunded",
     }
 }
 
 fn offer_status_name(status: OfferStatus) -> &'static str {
     match status {
         OfferStatus::Live => "live",
+        OfferStatus::Reserved => "waiting for its payment to be checked",
         OfferStatus::Expired => "expired",
         OfferStatus::Withdrawn => "withdrawn",
         OfferStatus::Accepted => "accepted",
@@ -85,21 +93,22 @@ pub fn RequestPage() -> impl IntoView {
     let parameters = use_params_map();
     let action = Action::default();
     let detail = RwSignal::new(None::<AdminRequestDetail>);
+    let load = Callback::new(move |id: Uuid| action.load(async move { client::get(&abs_admin_request(id)).await }, detail));
     Effect::new(move |_| {
         let id = parameters.with(|parameters| parameters.get("request_id")).and_then(|id| id.parse::<Uuid>().ok());
         if let Some(id) = id {
-            action.load(async move { client::get(&abs_admin_request(id)).await }, detail);
+            load.run(id);
         }
     });
     view! {
         <A href=format!("{ADMIN_MOUNT}/requests") attr:class=LINK>"All requests"</A>
         <p role="alert">{move || action.error.get().map(error_text)}</p>
-        {move || detail.get().map(|detail| view! { <Detail detail/> })}
+        {move || detail.get().map(|detail| view! { <Detail detail action load/> })}
     }
 }
 
 #[component]
-fn Detail(detail: AdminRequestDetail) -> impl IntoView {
+fn Detail(detail: AdminRequestDetail, action: Action, load: Callback<Uuid>) -> impl IntoView {
     let AdminRequestDetail {
         request,
         customer,
@@ -108,7 +117,9 @@ fn Detail(detail: AdminRequestDetail) -> impl IntoView {
         events,
         offers,
         accepted_option_id,
+        order,
     } = detail;
+    let request_id = request.id;
     let details = request.details;
     let mode = match details.destination.mode() {
         DeliveryMode::Home => "home delivery",
@@ -136,10 +147,48 @@ fn Detail(detail: AdminRequestDetail) -> impl IntoView {
         <p>{request.store} " - " {details.quantity} " × " <a class=LINK href=details.url target="_blank" rel="noopener noreferrer external">"see the product"</a> " " {details.variant}</p>
         <p>{customer} " - " {customer_email} " - " {customer_phone.map(|phone| phone.as_str().to_owned())}</p>
         <p>{request.city} " - " {mode} " - " {place}</p>
+        {order.map(|order| view! { <OrderSection request_id order action load/> })}
         <h2 class="mt-8 text-xl">"History"</h2>
         <ul>{events.into_iter().map(|event| view! { <li>{status_name(event.status)} " - " {since(event.at)} " ago"</li> }).collect_view()}</ul>
         <h2 class="my-4 text-xl">"Offers"</h2>
         <ul class="flex flex-col gap-4">{offers.into_iter().map(|offer| view! { <Offer offer accepted=accepted_option_id/> }).collect_view()}</ul>
+    }
+}
+
+/// What the shopper did, and the check of the item's price that raises their advance.
+#[component]
+fn OrderSection(request_id: Uuid, order: AdminOrder, action: Action, load: Callback<Uuid>) -> impl IntoView {
+    let price = RwSignal::new(String::new());
+    let submit = move |event: SubmitEvent| {
+        event.prevent_default();
+        let seen = parse(&price.get_untracked())
+            .map(|price| ItemPrice { price })
+            .filter(ItemPrice::is_valid)
+            .ok_or(ErrorCode::InvalidValue);
+        action.run(async move { client::post_empty(&abs_order_price(request_id), &seen?).await }, move |()| load.run(request_id));
+    };
+    let due = order.advance.as_ref().is_some_and(|advance| advance.status == PayoutStatus::Due);
+    let left = order.deadline - now();
+    view! {
+        <h2 class="mt-8 text-xl">"Order"</h2>
+        {order.store_reference.is_none().then(|| view! { <p>{if left > 0 { format!("{} left to buy", duration(left, "d")) } else { "Out of time".into() }}</p> })}
+        {order.store_reference.map(|reference| view! { <p>"Order number: " {reference}</p> })}
+        {order.item_price.map(|price| view! { <p>"Item price found by the shopper: " {money(price, EURO)}</p> })}
+        {order.verified_price.map(|price| view! { <p>"Item price that we checked: " {money(price, EURO)}</p> })}
+        {order.advance.map(|advance| {
+            let status = match advance.status {
+                PayoutStatus::Due => "to send",
+                PayoutStatus::Sent => "sent",
+                PayoutStatus::Cancelled => "cancelled",
+            };
+            view! { <p>"Advance: " {money(advance.euros, EURO)} ", " {status}</p> }
+        })}
+        {due.then(|| view! {
+            <form class="flex flex-wrap items-end gap-4" on:submit=submit>
+                <label class="flex flex-col gap-1">"Price of one item in the shop, in euros" <input class=INPUT required inputmode="decimal" bind:value=price/></label>
+                <button class=BUTTON disabled=move || action.pending.get()>"Check the price"</button>
+            </form>
+        })}
     }
 }
 

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payouts SET status = 'cancelled' WHERE request_id = $1 AND kind = 'advance' AND status = 'due'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e830d88d98f768b64c857473d48d9a3a00696b4e9fd88e0875aa51fca5e8afda"
+}

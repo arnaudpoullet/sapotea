@@ -65,8 +65,20 @@ variable "whatsapp_enabled" {
   default     = false
 }
 
-variable "whatsapp_support_email" {
-  description = "Receives what people write to us on WhatsApp. Without it, those messages are ignored."
+variable "support_email" {
+  description = "Receives answers to our emails, and what people write to us on WhatsApp."
+  type        = string
+  default     = "contact@sapotea.com"
+}
+
+variable "payment_orange_money_number" {
+  description = "Our Orange Money number, with its country code. Customers pay to it, and see it."
+  type        = string
+  default     = ""
+}
+
+variable "payment_wave_number" {
+  description = "Our Wave number, with its country code. Customers pay to it, and see it."
   type        = string
   default     = ""
 }

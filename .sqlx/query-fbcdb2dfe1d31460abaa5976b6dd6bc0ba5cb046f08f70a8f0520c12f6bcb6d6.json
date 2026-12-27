@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments p SET status = 'cancelled' FROM requests r\n         WHERE r.id = p.request_id AND r.customer_id = $1 AND p.status IN ('started', 'declared') RETURNING p.request_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "request_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fbcdb2dfe1d31460abaa5976b6dd6bc0ba5cb046f08f70a8f0520c12f6bcb6d6"
+}

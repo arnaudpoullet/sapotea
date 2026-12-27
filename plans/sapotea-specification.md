@@ -20,7 +20,7 @@ The platform has two sides of equal importance:
 
 **Vision:** many shoppers worldwide, several carriers, several origin countries and African destinations. **MVP:** France → Senegal, one partner carrier, Sapotea parcels only. That carrier may be Senbagage or another one: wherever this document names Senbagage, it means the partner carrier. Nothing in the product depends on which one it is.
 
-**Legal entity:** an existing Senegalese company, until a dedicated one is created. **Languages:** French and English. **Notifications:** WhatsApp, to users who verified their number. A verified number belongs to one account only, until an admin releases it. What people write to Sapotea on WhatsApp is forwarded to a support email address. Everyone else gets emails, and so does everyone while WhatsApp is not configured. Account emails (confirmation, password reset, invitations) are always emails.
+**Legal entity:** an existing Senegalese company, until a dedicated one is created. **Languages:** French and English. **Notifications:** WhatsApp, to users who verified their number. A verified number belongs to one account only, until an admin releases it. What people write to Sapotea on WhatsApp is forwarded to the support address, contact@sapotea.com, which also receives answers to emails. Everyone else gets emails, and so does everyone while WhatsApp is not configured. Account emails (confirmation, password reset, invitations) are always emails.
 
 ---
 
@@ -32,13 +32,13 @@ The platform has two sides of equal importance:
 | Product data | **No scraping in the MVP.** Later: product page scraped on the fly, cached and reused, with the scraped price as a reference, then an automated catalogue |
 | Shoppers | Anyone can apply; each is checked personally before onboarding. Only trusted shoppers at launch. Suspended if issues recur |
 | Offer | Customer sees **one total price**. Shopper price + logistics price (from the carrier's rate card, customs included). The **shopper picks the package size and the type of goods, and estimates the weight**. One live offer per shopper and request: a shopper can withdraw it and make another until the customer accepts |
-| Open requests | At most **5 per customer** at once, set by an admin. Accepted, expired and cancelled requests don't count |
+| Open requests | At most **5 per customer** at once, set by an admin. Paid, expired and cancelled requests don't count |
 | Available cities | Only those that an active carrier delivers to, with prices from the store's country |
 | Offer too low | Refused if the items cost more than the shopper's price. If the price covers them but not the commission, the shopper is warned |
 | City no longer served | An offer cannot be accepted once its carrier no longer delivers there |
 | Shopper organisation | A shopper is an organisation with a unique public name and one or more members. The name is the owner's first name by default, with a number if it is taken ("Ada 2"), or "Shopper" and a number if the first name is unknown. An admin approves the organisation with its first user; members invited later need no approval. Carrier members may belong to one too. One live offer per request for the whole organisation. The MVP doesn't show how to change the name or add members |
-| Suspended member | An admin can suspend one account. That person is locked out and told nothing more. Shoppers no longer see their open requests. Their requests waiting for payment are cancelled, and the shoppers are told. Suspending a shopper organisation does not stop its members from working for another one. The organisation's offers stay while it has another active member; without one, they are withdrawn as if it were suspended |
-| Suspended shopper | Applies to the whole organisation: its offers are withdrawn. A request that waited for the payment of one opens again if its 7 days are not over, otherwise it expires |
+| Suspended member | An admin can suspend one account. That person is locked out and told nothing more. Shoppers no longer see their open requests. Payments they had not finished are cancelled, and money that arrives anyway is refunded. Suspending a shopper organisation does not stop its members from working for another one. The organisation's offers stay while it has another active member; without one, the organisation is treated as if it were suspended |
+| Suspended shopper | Applies to the whole organisation: its offers are withdrawn, even one whose payment is being checked: the customer is told, and can choose another. What it had been paid for but not ordered is refunded in full |
 | Cancelling | The customer can cancel a request until they have paid |
 | Privacy | A shopper sees the destination city and the delivery mode, never the customer's name, address or phone. The customer sees the shopper organisation's public name |
 | Becoming a shopper | An admin approves each application. A rejected shopper can apply again, a suspended one cannot |
@@ -47,9 +47,11 @@ The platform has two sides of equal importance:
 | Transport mode | **Air or sea**, chosen by the customer, because it sets the price and the delivery time: some prefer to pay less and wait longer. Only the modes the carrier offers can be chosen |
 | Banned items | Those banned by the destination country; the shopper must refuse them |
 | Request window | Open for offers **7 days max**. Offers arrive until one is accepted or the 7 days end. An expired request can be re-submitted in one click |
-| Offer validity | **24 h** for the customer to accept; an offer received just before day 7 keeps its 24 h |
-| Shopper deadline | Confirm availability **and** place the order within **12 h** of payment, entering the store order reference |
-| Refunds | Unavailable item, or 12 h missed after payment → full automatic refund |
+| Accepting | **Paying an offer accepts it.** There is no accepted offer that waits for its payment. At first, the customer sends a mobile money transfer and says "I have paid", then an admin looks for the money |
+| Payment being checked | "I have paid" holds the offer: it no longer expires, its shopper can't withdraw it, and the request takes no other offer. If the admin finds no money, the hold ends |
+| Offer validity | **24 h** for the customer to pay. What counts is when they paid, not when an admin checked it; an offer received just before day 7 keeps its 24 h |
+| Shopper deadline | Confirm availability **and** place the order within **12 h** of the payment's confirmation, entering the store order reference. This one limit covers both, even if the advance is late: the shopper then pays out of pocket, and the orders page and messages say so |
+| Refunds | Always in full. Unavailable item, 12 h missed, or shopper suspended before ordering → the request is refunded and closed, and can be re-submitted in one click. Money that arrives too late, or a wrong amount → refunded, and the customer can pay again. The app creates the refund by itself, and an admin sends the money |
 | Tracking link | Added by the shopper later, when the store ships |
 | Returns | None: ordering is at the customer's own risk |
 | Disputes | Flagged on the platform, handled case by case by Sapotea admin |
@@ -58,15 +60,14 @@ The platform has two sides of equal importance:
 ### Request lifecycle (marketplace side)
 
 ```
-OPEN (offers arrive, each valid 24 h)     → EXPIRED after 7 days without an accepted offer
-  → OFFER ACCEPTED, AWAITING PAYMENT      (closes to new offers)
-  → PAID                                  (admin confirms the Wave / Orange Money transfer)
+OPEN (offers arrive, each valid 24 h)     → EXPIRED after 7 days without a paid offer
+  → PAID                                  (accepts the offer; an admin confirms the Wave / Orange Money transfer)
   → AVAILABILITY CONFIRMED                (an admin may verify the price) ── shopper advance
   → ORDERED                               (store order reference; ≤ 12 h after payment)
   → [tracking statuses take over: section 5]
   → CLOSED                                (when all shippings are delivered)
 
-Exits: UNAVAILABLE / 12 h missed → REFUNDED (full) · DISPUTE → ON HOLD (admin)
+Exits: UNAVAILABLE / 12 h missed / shopper suspended → REFUNDED (full) · DISPUTE → ON HOLD (admin)
 ```
 
 When the request reaches ORDERED, a **transport order** is created on the carrier side. From then on the customer's timeline shows the tracking statuses.
@@ -81,7 +82,9 @@ Customers pay in CFA francs (XOF), pegged to the euro at **1 € = 655.957 XOF**
 
 ### Collection
 
-Manual Wave / Orange Money transfers at first; card payments by API later. Money held manually at first.
+Manual Wave / Orange Money transfers at first, checked by an admin. Then payments by API, probably Orange Money through a fintech that is not chosen yet: changing the provider must be easy. Card payments later. Money held manually at first.
+
+No partial payments: the exact amount accepts the offer, and anything else is refunded in full.
 
 ### Commission
 
@@ -92,6 +95,8 @@ Manual Wave / Orange Money transfers at first; card payments by API later. Money
 - **Advance**, paid when availability is confirmed:
     - item price **known for sure** → advance = item price × quantity. "Known for sure" = an admin verified the price the shopper enters (±2%). Later, a scrape does it;
     - otherwise → advance = 80% of the shopper's amount;
+    - the commission, the advance % and the price tolerance are those of the day the customer paid;
+    - an advance that was sent before the request is refunded shows as "to recover" from the shopper. Nothing is recovered automatically;
     - cap: never more than 92% of the shopper's amount, so the balance always covers the 8%. The offer form warns the shopper if their price would lose them money, and shows "you'll receive X now, Y later".
 - **Balance** = shopper's amount − advance − 8%, paid at the **release point**: the first confirmation by someone other than the shopper. With a carrier: when **all items** of the order have passed the carrier's reception check. Shopper self-delivery (later): when the customer collects with the code.
 - **Failed check** → balance withheld until a resolution is found (admin, case by case).
@@ -287,7 +292,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 - New request: store, URL / reference, variant, quantity, **delivery mode**: home (address with landmarks, optional GPS pin, phone) or pickup point (chosen from those available for the destination)
 - My requests: status, time left (7 days), offers with time left to accept (24 h)
 - Offers: one total, shopper's rating / history, logistics option and lead time
-- Accept → Wave / Orange Money instructions with request reference
+- Accept and pay → Wave / Orange Money instructions with the exact amount and request reference, then "I have paid" with the number used
 - Re-submit an expired request; pay a class difference
 - Combined timeline (3-step progress bar); delivery code
 
@@ -342,7 +347,7 @@ Every carrier-owned row carries its `organization_id` (tenant isolation); shared
 2. **Marketplace:** Store, Product, Request (quantity, open_until, status, status_since, on_hold), Offer (expires_at, price quote), AvailabilityConfirmation (actual price, price_verified, order_deadline), StoreOrder (store order reference), Review (later)
 3. **Logistics:** Party, Address (city, district, description, landmarks, GPS pin, phone), CarrierDeliveryZone (carrier, zone / city, delivery mode home or pickup point, lead time, active), TransportOrder (source tag, sender, recipient, **delivery mode: home | pickup point**, destination address or pickup site, transport mode air / sea, price quote, status), Shipping (number, delivery code hash, attempts, assigned courier, status), DeliveryAttempt (shipping, courier, time, result, reason), Container (barcode, weight, dimensions), Item (barcode, weight, dimensions, parcel type, site, status), ReceptionCheck (result: ok, class mismatch, issue; measured weight, notes, photos), Expedition (mode, transporter, AWB / B/L, hubs, dates, status), Label, Tracker (inbound: link, link type, carrier, number, number source, tracking provider and its id), TrackingEvent (on item; source: carrier API, internal scan, container, shipping, expedition, manual), move history
 4. **Pricing:** GoodsType, PackageSize, RateCard, RateRule, Surcharge, PriceQuote
-5. **Money:** LedgerAccount, LedgerEntry (every movement), Payment (real money: Wave, OM, bank; kind: customer payment, advance, balance, carrier, refund, class difference; advance rule; fee paid by Sapotea; status: due, withheld, sent, cancelled), Invoice, InvoiceLine
+5. **Money:** LedgerAccount, LedgerEntry (every movement), Payment (what a customer pays: provider, option, amount received, when, transaction reference; status: started, declared, accepted, refunded, cancelled, rejected), Payout (what an admin sends; kind: advance, refund, later balance, carrier; status: due, sent, cancelled, later withheld), Invoice, InvoiceLine
 6. **Issues:** Hold (blocks money), Claim / Dispute (type, evidence, liable party, resolution; no declared value)
 7. **Cross-cutting:** StatusEvent, Notification, Settings, AlertRule (later)
 

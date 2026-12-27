@@ -28,21 +28,49 @@
       "subject": "Vous avez reçu une offre pour %{product}",
       "body": "Bonjour %{name},\n\nUn acheteur vous a fait une offre pour : %{product}.\n\nComparez les prix et les délais, par avion ou par bateau, puis choisissez :\n\n%{link}\n\nUne offre est valable 24 heures."
     },
-    "offer_accepted": {
-      "subject": "Votre offre pour %{product} est acceptée",
-      "body": "Bonjour %{name},\n\nLe client a accepté votre offre pour : %{product}.\n\nN'achetez rien pour l'instant : nous vous préviendrons quand le client aura payé.\n\n%{link}"
+    "payment_received": {
+      "subject": "Nous avons reçu votre paiement pour %{product}",
+      "body": "Bonjour %{name},\n\nNous avons reçu votre paiement, et votre acheteur s'occupe de : %{product}.\n\nNous vous préviendrons quand ce sera acheté. Si l'achat est impossible, vous serez entièrement remboursé(e).\n\n%{link}"
     },
-    "offer_cancelled": {
-      "subject": "Le client a annulé sa demande pour %{product}",
-      "body": "Bonjour %{name},\n\nLe client a annulé sa demande pour : %{product}. Il avait accepté votre offre, mais n'avait pas encore payé.\n\nN'achetez rien. D'autres demandes vous attendent :\n\n%{link}"
+    "payment_missing": {
+      "subject": "Nous ne trouvons pas votre paiement pour %{product}",
+      "body": "Bonjour %{name},\n\nNous avons cherché votre paiement pour : %{product}, sans le trouver.\n\nSi vous n'avez pas payé, vous pouvez encore le faire tant que l'offre est valable. Si vous avez payé, vérifiez le numéro et le montant, puis prévenez-nous à nouveau :\n\n%{link}"
     },
-    "request_reopened": {
-      "subject": "Votre demande pour %{product} est de nouveau ouverte",
-      "body": "Bonjour %{name},\n\nL'acheteur dont vous aviez accepté l'offre pour : %{product} n'est plus disponible. Vous n'avez rien à payer.\n\nVotre demande est de nouveau ouverte, et d'autres acheteurs peuvent vous faire une offre :\n\n%{link}"
+    "payment_refunded": {
+      "subject": "Nous vous rendons votre paiement pour %{product}",
+      "body": "Bonjour %{name},\n\nVotre paiement pour : %{product} ne peut pas être utilisé : il est arrivé trop tard, n'était pas du montant exact, ou il n'y avait plus rien à payer. Nous vous le renvoyons en entier.\n\nSi nous avions déjà confirmé un autre paiement pour cette demande, rien ne change pour celui-là.\n\nVoir votre demande :\n\n%{link}"
+    },
+    "offer_lost": {
+      "subject": "Votre acheteur pour %{product} n'est plus disponible",
+      "body": "Bonjour %{name},\n\nL'acheteur que vous aviez choisi pour : %{product} n'est plus disponible. Nous vérifiions encore votre paiement : si nous le recevons, nous vous le rendrons en entier.\n\nVous pouvez choisir une autre offre :\n\n%{link}"
+    },
+    "order_placed": {
+      "subject": "%{product} : c'est acheté",
+      "body": "Bonjour %{name},\n\nVotre acheteur a acheté : %{product}.\n\nSuivez votre demande ici :\n\n%{link}"
+    },
+    "request_refunded": {
+      "subject": "Nous vous remboursons pour %{product}",
+      "body": "Bonjour %{name},\n\nVotre acheteur n'a pas pu acheter : %{product}. Nous vous renvoyons tout ce que vous avez payé.\n\nVous pouvez renvoyer votre demande en un clic :\n\n%{link}"
+    },
+    "refund_sent": {
+      "subject": "Votre remboursement pour %{product} est parti",
+      "body": "Bonjour %{name},\n\nNous avons envoyé votre remboursement pour : %{product}.\n\n%{link}"
     },
     "request_expired": {
       "subject": "Votre demande pour %{product} a expiré",
       "body": "Bonjour %{name},\n\nVotre demande pour : %{product} a expiré.\n\nVous pouvez la renvoyer en un clic :\n\n%{link}"
+    },
+    "offer_accepted": {
+      "subject": "Le client a payé pour %{product}",
+      "body": "Bonjour %{name},\n\nLe client a accepté et payé votre offre pour : %{product}.\n\nVous avez %{hours} heures pour confirmer que le magasin l'a, l'acheter et indiquer le numéro de commande. Passé ce délai, le client est remboursé.\n\nNous envoyons votre avance une fois que vous avez confirmé. Si elle tarde, achetez avec votre propre argent : les %{hours} heures continuent de courir.\n\n%{link}"
+    },
+    "order_lost": {
+      "subject": "N'achetez pas %{product}",
+      "body": "Bonjour %{name},\n\nLa commande pour : %{product} est annulée, et le client est remboursé. N'achetez rien.\n\nSi vous avez reçu une avance pour celle-ci, nous vous contacterons pour la récupérer.\n\n%{link}"
+    },
+    "advance_sent": {
+      "subject": "Votre avance pour %{product} est envoyée",
+      "body": "Bonjour %{name},\n\nNous avons envoyé votre avance pour acheter : %{product}.\n\nN'oubliez pas d'indiquer le numéro de commande à temps :\n\n%{link}"
     },
     "shopper_approved": {
       "subject": "Vous êtes acheteur sur Sapotea",

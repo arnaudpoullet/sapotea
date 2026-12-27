@@ -1,0 +1,147 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.offer_id, p.id, g.name AS carrier, g.preferred, p.mode AS \"mode: TransportMode\", p.total_euros, p.total, p.currency,\n                  p.lead_days_min, p.lead_days_max\n           FROM offer_options p JOIN offers o ON o.id = p.offer_id JOIN organisations g ON g.id = p.organisation_id JOIN requests r ON r.id = o.request_id\n           WHERE r.id = $1 AND (NOT $2 OR p.id = r.accepted_option_id OR p.id IN (SELECT v.id FROM served_offer_options v)\n                                OR p.id IN (SELECT m.option_id FROM payments m WHERE m.request_id = r.id AND m.status = 'declared'))\n           ORDER BY g.preferred DESC, p.total_euros, p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "offer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "offer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "carrier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organisations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "preferred",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "organisations",
+            "name": "preferred"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mode: TransportMode",
+        "type_info": {
+          "Custom": {
+            "name": "transport_mode",
+            "kind": {
+              "Enum": [
+                "air",
+                "sea"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "total_euros",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "total_euros"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "total",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "lead_days_min",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "lead_days_min"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "lead_days_max",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "lead_days_max"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8a9a36076030a986ffcf059dac0911a80c612739852a32ef5bf4c6eceacf68a8"
+}

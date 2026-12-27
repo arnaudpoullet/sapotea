@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM requests r JOIN orders d ON d.request_id = r.id\n         WHERE r.status IN ('paid', 'confirmed') AND d.deadline <= now()\n         ORDER BY d.deadline, r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "18e89f9e4a8623d5134aa6a0110cb336b7cc11d9f907f8a48cc75777c68692ed"
+}

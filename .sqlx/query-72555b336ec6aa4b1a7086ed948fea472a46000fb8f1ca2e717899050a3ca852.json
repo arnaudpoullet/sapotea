@@ -36,7 +36,10 @@
                 "open",
                 "expired",
                 "cancelled",
-                "awaiting_payment"
+                "paid",
+                "confirmed",
+                "ordered",
+                "refunded"
               ]
             }
           }

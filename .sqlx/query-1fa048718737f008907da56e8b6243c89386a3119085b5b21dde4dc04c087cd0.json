@@ -1,0 +1,174 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.request_id, r.reference, p.kind AS \"kind: PayoutKind\", p.status AS \"status: PayoutStatus\",\n                  coalesce(g.name, c.first_name || ' ' || c.last_name) AS \"receiver!\",\n                  CASE WHEN p.kind = 'refund' THEN coalesce(m.payer_phone, c.phone)\n                       ELSE (SELECT u.phone FROM memberships w JOIN users u ON u.id = w.user_id WHERE w.organisation_id = p.shopper_id AND 'owner' = ANY (w.roles))\n                  END AS \"phone: Phone\",\n                  p.amount, p.currency, extract(epoch FROM p.created_at)::bigint AS \"created_at!\", extract(epoch FROM p.sent_at)::bigint AS sent_at,\n                  p.reference AS transaction\n           FROM payouts p JOIN requests r ON r.id = p.request_id JOIN users c ON c.id = r.customer_id\n           LEFT JOIN payments m ON m.id = p.payment_id LEFT JOIN organisations g ON g.id = p.shopper_id\n           WHERE p.status = $1\n           ORDER BY CASE WHEN p.status = 'due' THEN p.created_at END, coalesce(p.sent_at, p.created_at) DESC, p.id LIMIT $2 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind: PayoutKind",
+        "type_info": {
+          "Custom": {
+            "name": "payout_kind",
+            "kind": {
+              "Enum": [
+                "advance",
+                "refund"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status: PayoutStatus",
+        "type_info": {
+          "Custom": {
+            "name": "payout_status",
+            "kind": {
+              "Enum": [
+                "due",
+                "sent",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "receiver!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "phone: Phone",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "sent_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "transaction",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "reference"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "payout_status",
+            "kind": {
+              "Enum": [
+                "due",
+                "sent",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "1fa048718737f008907da56e8b6243c89386a3119085b5b21dde4dc04c087cd0"
+}

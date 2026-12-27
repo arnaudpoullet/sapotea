@@ -1,6 +1,8 @@
-//! What Meta tells us about WhatsApp.
+//! What Meta tells us about WhatsApp, and payment providers about payments.
 
-use crate::error::ApiError;
+use crate::error::{ApiError, Ids};
+use crate::handlers::payments::collect;
+use crate::payments::WebhookError;
 use crate::services::Services;
 use crate::whatsapp::{Incoming, Notification, Report, WhatsApp, find_code};
 use crate::{audit, email, fail, outbox, ratelimit};
@@ -8,14 +10,15 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Extension, Query};
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::get;
+use axum::routing::{get, post};
 use common::dal::audit::NewAuditEntry;
 use common::dal::outbox as queue;
 use common::dal::phone_verifications::{self, Outcome};
 use common::model::audit::AuditAction;
+use common::model::enums::PaymentProvider;
 use common::model::error::ErrorCode;
 use common::model::phone::Phone;
-use common::routes::PATH_WHATSAPP;
+use common::routes::{PATH_PAYMENT_WEBHOOK, PATH_WHATSAPP};
 use rust_i18n::t;
 use serde::Deserialize;
 
@@ -24,7 +27,29 @@ const SIGNATURE: &str = "x-hub-signature-256";
 const NOT_FOR_SUPPORT: [&str; 2] = ["reaction", "system"];
 
 pub fn webhook_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new().route(PATH_WHATSAPP, get(subscribe).post(receive))
+    Router::new().route(PATH_WHATSAPP, get(subscribe).post(receive)).route(PATH_PAYMENT_WEBHOOK, post(payments))
+}
+
+async fn payments(Extension(services): Extension<Services>, Ids(provider): Ids<PaymentProvider>, headers: HeaderMap, body: Bytes) -> Result<StatusCode, ApiError> {
+    receive_payments(&services, provider, &headers, &body).await?;
+    Ok(StatusCode::OK)
+}
+
+/// An error makes the provider send it again, so only a failure of ours is one.
+pub async fn receive_payments(services: &Services, provider: PaymentProvider, headers: &HeaderMap, body: &[u8]) -> Result<(), ApiError> {
+    let payments = services.payments.as_deref().filter(|payments| payments.provider() == provider).ok_or(ErrorCode::NotFound)?;
+    let collected = match payments.read_webhook(headers, body) {
+        Ok(collected) => collected,
+        Err(WebhookError::Forged) => return Err(ErrorCode::Unauthorized.into()),
+        Err(WebhookError::Unreadable) => {
+            tracing::error!(action = "payments.receive", provider = provider.as_ref(), "cannot read a provider's notification");
+            return Ok(());
+        }
+    };
+    for payment in &collected {
+        collect(services, provider, payment).await?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]

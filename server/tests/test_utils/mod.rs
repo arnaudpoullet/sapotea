@@ -10,14 +10,15 @@ use axum_extra::extract::cookie::Key;
 use common::dal::users::{self, NewUser};
 use common::model::access::{Access, SiteScope};
 use common::model::carrier::{CarrierStatus, DeliveryZone};
-use common::model::enums::{DeliveryMode, Locale, OrganisationRole, RateMethod, ShopperStatus, SiteKind, TransportMode};
+use common::model::enums::{DeliveryMode, Locale, OrganisationRole, RateMethod, RequestStatus, ShopperStatus, SiteKind, TransportMode};
 use common::model::error::{ErrorCode, ErrorResponse};
-use common::model::offer::NewOffer;
+use common::model::offer::{NewOffer, ReceivedOffer};
 use common::model::organisation::{BackofficeMe, CreateOrganisationRequest, InviteMemberRequest, InviteRequest, Team};
+use common::model::payment::{Declaration, PaymentStarted, Receipt, StartPayment, TransferAccount};
 use common::model::phone::Phone;
 use common::model::places::{NewCity, Places};
 use common::model::pricing::{Catalogue, RateCardDetails, RateRule};
-use common::model::request::{Address, Destination, NewRequest, Position};
+use common::model::request::{Address, Destination, NewRequest, Position, RequestHistory};
 use common::model::shopper::{Shopper, ShopperApplication, ShopperDecision};
 use common::model::site::SiteDetails;
 use common::model::store::Store;
@@ -30,9 +31,12 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json as value};
 use server::auth::session::{self, Claims};
+use server::auth::token::now_secs;
 use server::db::MIGRATOR;
 use server::email::{Email, Mailer};
 use server::outbox::deliver_due;
+use server::payments::Payments;
+use server::payments::manual::Manual;
 use server::router::build_router;
 use server::services::Services;
 use server::whatsapp::{Settings, WhatsApp};
@@ -60,6 +64,10 @@ pub fn services(pool: PgPool) -> Services {
         scheduler: None,
         social: Arc::default(),
         whatsapp: None,
+        payments: Some(Arc::new(Payments::Manual(Manual::new(vec![TransferAccount {
+            name: "Wave".into(),
+            number: Phone::parse("+221770000000").unwrap(),
+        }])))),
     }
 }
 
@@ -564,6 +572,73 @@ pub async fn ask(app: &TestApp, market: &Market) -> Uuid {
     let created = post(app, ABS_REQUESTS, &market.customer, &market.request).await;
     assert_status(&created, StatusCode::CREATED);
     serde_json::from_str(&text(created).await).unwrap()
+}
+
+/// Offers for a request, with this shopper's price. Returns the offer.
+pub async fn offer(app: &TestApp, market: &Market, shopper: &Buyer, request: Uuid) -> Uuid {
+    let made = post(app, &abs_shopper_offers(shopper.id, request), &shopper.owner, &market.offer).await;
+    assert_status(&made, StatusCode::CREATED);
+    serde_json::from_str(&text(made).await).unwrap()
+}
+
+pub async fn received(app: &TestApp, market: &Market, request: Uuid) -> Vec<ReceivedOffer> {
+    json(app.get(&abs_request_offers(request), Some(&market.customer)).await).await
+}
+
+pub async fn status(app: &TestApp, market: &Market, request: Uuid) -> RequestStatus {
+    json::<RequestHistory>(app.get(&abs_request(request), Some(&market.customer)).await).await.request.status
+}
+
+pub async fn start(app: &TestApp, market: &Market, request: Uuid, option_id: Uuid) -> Response {
+    post(app, &abs_request_payments(request), &market.customer, &StartPayment { option_id, locale: Locale::En }).await
+}
+
+pub async fn declare(app: &TestApp, market: &Market, request: Uuid, payment_id: Uuid) -> Response {
+    let payer_phone = Phone::parse("+221785556677").unwrap();
+    post(app, &abs_payment_declaration(request, payment_id), &market.customer, &Declaration { payer_phone }).await
+}
+
+/// A transfer that an admin finds now.
+pub fn found(amount: Decimal) -> Receipt {
+    Receipt {
+        amount,
+        paid_at: i64::try_from(now_secs()).unwrap(),
+        reference: Uuid::new_v4().to_string(),
+        another: false,
+    }
+}
+
+/// Pays an option as the customer, and finds the money as an admin. Returns the first refusal, else the last answer.
+pub async fn pay(app: &TestApp, market: &Market, request: Uuid, option_id: Uuid) -> Response {
+    let started = start(app, market, request, option_id).await;
+    if started.status() != StatusCode::OK {
+        return started;
+    }
+    let started: PaymentStarted = json(started).await;
+    assert_status(&declare(app, market, request, started.payment_id).await, StatusCode::NO_CONTENT);
+    post(app, &abs_payment_receipt(started.payment_id), &market.admin, &found(started.total)).await
+}
+
+/// Forgets the emails that were sent so far.
+pub async fn clear_emails(app: &TestApp) {
+    while app.email_count().await > 0 {
+        app.next_email().await;
+    }
+}
+
+/// Every email that waits, as its receiver and subject, sorted.
+pub async fn sent_emails(app: &TestApp) -> Vec<(String, String)> {
+    let mut sent = Vec::new();
+    for _ in 0..app.email_count().await {
+        let email = app.next_email().await;
+        sent.push((email.to, email.subject));
+    }
+    sent.sort();
+    sent
+}
+
+pub async fn run(app: &TestApp, sql: &'static str) {
+    sqlx::query(sql).execute(&app.services.pool).await.unwrap();
 }
 
 pub fn home(city_id: Uuid) -> Destination {

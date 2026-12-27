@@ -149,8 +149,14 @@ pub enum RequestStatus {
     Expired,
     /// By its customer.
     Cancelled,
-    /// The customer accepted an offer.
-    AwaitingPayment,
+    /// The customer paid an offer, which accepts it.
+    Paid,
+    /// The shopper found the goods in the shop.
+    Confirmed,
+    /// The shopper bought them.
+    Ordered,
+    /// Paid, but the shopper did not buy the goods. The customer gets everything back.
+    Refunded,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
@@ -160,6 +166,8 @@ pub enum RequestStatus {
 pub enum OfferStatus {
     /// The customer may accept it.
     Live,
+    /// The customer says they have paid it. It stays until an admin has checked.
+    Reserved,
     /// Its 24 hours are over.
     Expired,
     /// By its shopper, or because an admin suspended them.
@@ -169,6 +177,72 @@ pub enum OfferStatus {
     Closed,
     /// The customer cancelled the request.
     Cancelled,
+}
+
+/// Who collects a payment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "payment_provider", rename_all = "snake_case"))]
+pub enum PaymentProvider {
+    /// A transfer that an admin checks.
+    Manual,
+    /// Pretends to be one, on a developer's machine.
+    Stub,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "payment_status", rename_all = "snake_case"))]
+pub enum PaymentStatus {
+    /// The customer knows how to pay.
+    Started,
+    /// They say they have. An admin must check.
+    Declared,
+    /// The money arrived, and accepted the offer.
+    Accepted,
+    /// The money arrived too late, or not the right amount. It goes back.
+    Refunded,
+    /// Can no longer accept the offer. If it was declared, the money may still have arrived.
+    Cancelled,
+    /// An admin found no money.
+    Rejected,
+}
+
+/// Why money leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "payout_kind", rename_all = "snake_case"))]
+pub enum PayoutKind {
+    /// To a shopper, to buy the goods.
+    Advance,
+    /// To a customer.
+    Refund,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "payout_status", rename_all = "snake_case"))]
+pub enum PayoutStatus {
+    Due,
+    Sent,
+    Cancelled,
+}
+
+/// What a movement of money changes. Positive entries are what we hold, or what someone owes us.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "ledger_account", rename_all = "snake_case"))]
+pub enum LedgerAccount {
+    Cash,
+    Customer,
+    Shopper,
+    Carrier,
+    Commission,
 }
 
 impl SocialProvider {

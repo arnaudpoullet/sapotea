@@ -1,9 +1,8 @@
 //! Meta's WhatsApp Cloud API. See `docs/agents/whatsapp.md`.
 
-use crate::codes;
+use crate::{codes, email};
 use common::model::enums::Locale;
 use common::model::phone::Phone;
-use common::model::validation::is_valid_email;
 use hmac::{Hmac, KeyInit, Mac};
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
@@ -213,12 +212,11 @@ struct AcceptedMessage {
 }
 
 fn support_email() -> Option<String> {
-    let address = env::var("WHATSAPP_SUPPORT_EMAIL").ok().filter(|address| !address.is_empty());
-    let valid = address.filter(|address| is_valid_email(address));
-    if valid.is_none() {
-        tracing::warn!(action = "whatsapp.configure", "WHATSAPP_SUPPORT_EMAIL has no valid address: what people write on WhatsApp is ignored");
+    let address = email::support_email();
+    if address.is_none() {
+        tracing::warn!(action = "whatsapp.configure", "SUPPORT_EMAIL has no valid address: what people write on WhatsApp is ignored");
     }
-    valid
+    address
 }
 
 pub fn new_code() -> String {

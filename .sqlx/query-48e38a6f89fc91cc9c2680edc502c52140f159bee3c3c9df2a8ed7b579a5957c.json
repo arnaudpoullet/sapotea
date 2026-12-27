@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments SET status = $2, declared_at = now(), payer_phone = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "payment_status",
+            "kind": {
+              "Enum": [
+                "started",
+                "declared",
+                "accepted",
+                "refunded",
+                "cancelled",
+                "rejected"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "48e38a6f89fc91cc9c2680edc502c52140f159bee3c3c9df2a8ed7b579a5957c"
+}

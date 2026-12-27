@@ -1,0 +1,161 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.request_id, r.reference, u.first_name || ' ' || u.last_name AS \"customer!\", p.status AS \"status: PaymentStatus\",\n                  x.total, x.currency, p.payer_phone AS \"payer_phone: Phone\", extract(epoch FROM p.created_at)::bigint AS \"created_at!\",\n                  extract(epoch FROM p.declared_at)::bigint AS declared_at, p.received, p.provider_reference\n           FROM payments p JOIN requests r ON r.id = p.request_id JOIN users u ON u.id = r.customer_id JOIN offer_options x ON x.id = p.option_id\n           WHERE position(upper($1) IN r.reference) > 0\n           ORDER BY CASE WHEN p.status = 'declared' OR (p.status = 'cancelled' AND p.declared_at IS NOT NULL) THEN p.declared_at END NULLS LAST,\n                    p.created_at DESC, p.id\n           LIMIT $2 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "customer!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "status: PaymentStatus",
+        "type_info": {
+          "Custom": {
+            "name": "payment_status",
+            "kind": {
+              "Enum": [
+                "started",
+                "declared",
+                "accepted",
+                "refunded",
+                "cancelled",
+                "rejected"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "total",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "payer_phone: Phone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "payer_phone"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "declared_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "received",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "received"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "provider_reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "provider_reference"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "de8cc7723508f84441a04abcfb5c2a93556f4859f3b88fa816eeab3e84dcf80d"
+}

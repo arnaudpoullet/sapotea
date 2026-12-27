@@ -1,5 +1,6 @@
 mod audit;
 mod organisations;
+mod payments;
 mod phones;
 mod places;
 mod pricing;
@@ -12,6 +13,7 @@ mod stores;
 
 use crate::audit::AuditPage;
 use crate::organisations::Organisations;
+use crate::payments::{PaymentsPage, PayoutsPage};
 use crate::phones::PhonesPage;
 use crate::places::PlacesPage;
 use crate::pricing::PricingPage;
@@ -44,6 +46,8 @@ fn App() -> impl IntoView {
                     <Route path=path!("/prices") view=PricingPage/>
                     <Route path=path!("/requests") view=RequestsPage/>
                     <Route path=path!("/requests/:request_id") view=RequestPage/>
+                    <Route path=path!("/payments") view=PaymentsPage/>
+                    <Route path=path!("/payouts") view=PayoutsPage/>
                     <Route path=path!("/shoppers") view=ShoppersPage/>
                     <Route path=path!("/stores") view=StoresPage/>
                     <Route path=path!("/phones") view=PhonesPage/>
@@ -62,6 +66,8 @@ fn Navigation() -> impl IntoView {
         <nav class="my-4 flex flex-wrap gap-4">
             {link("/", "Carriers")}
             {link("/requests", "Requests")}
+            {link("/payments", "Payments")}
+            {link("/payouts", "Payouts")}
             {link("/shoppers", "Shoppers")}
             {link("/stores", "Stores")}
             {link("/sites", "Sites")}

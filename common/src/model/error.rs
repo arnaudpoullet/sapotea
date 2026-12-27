@@ -36,6 +36,12 @@ pub enum ErrorCode {
     OfferTooLow,
     /// No carrier has a price for this parcel.
     NoCarrier,
+    /// We cannot take payments now.
+    PaymentUnavailable,
+    /// This transaction was already entered.
+    ReferenceUsed,
+    /// The shopper's price is too far from the one that the admin saw.
+    PriceDiffers,
     /// Someone changed it since the client loaded it.
     Outdated,
     SocialLoginFailed,

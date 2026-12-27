@@ -25,14 +25,21 @@ We use Meta's WhatsApp Cloud API. It verifies phone numbers, sends notifications
 - A message that Meta accepted but never reports on is not sent again by email.
 - Account emails, such as a password reset, never go to WhatsApp.
 
-Each template needs Meta's approval, in French (`fr`) and English (`en`), in the category "Utility". The name is the one in `notifications.rs`, and `{{1}}` is the product:
+Each template needs Meta's approval, in French (`fr`) and English (`en`), in the category "Utility". The name is the one in `notifications.rs`, `{{1}}` is the product, and `{{2}}` the shopper's time to buy, in hours:
 
 | Name | French | English |
 |---|---|---|
 | `offer_received` | Vous avez reçu une offre pour votre demande : {{1}}. Ouvrez « Mes demandes » sur Sapotea pour comparer les prix. | You received an offer for your request: {{1}}. Open "My requests" on Sapotea to compare the prices. |
-| `offer_accepted` | Le client a accepté votre offre pour : {{1}}. N'achetez rien avant notre prochain message : le client doit d'abord payer. | The customer accepted your offer for: {{1}}. Don't buy anything until our next message: the customer has to pay first. |
-| `offer_cancelled` | Le client a annulé sa demande : {{1}}. N'achetez rien. Votre offre n'est plus valable. | The customer cancelled their request: {{1}}. Don't buy anything. Your offer is no longer valid. |
-| `request_reopened` | L'acheteur choisi pour votre demande n'est plus disponible : {{1}}. Vous n'avez rien à payer. Votre demande est de nouveau ouverte sur Sapotea. | The shopper you chose for your request is no longer available: {{1}}. You have nothing to pay. Your request is open again on Sapotea. |
+| `payment_received` | Nous avons reçu votre paiement pour : {{1}}. Nous vous préviendrons quand le produit sera acheté. | We received your payment for: {{1}}. We will tell you when it is bought. |
+| `payment_missing` | Nous n'avons pas trouvé votre paiement pour : {{1}}. Si vous avez payé, vérifiez le numéro et le montant sur Sapotea, puis prévenez-nous à nouveau. | We did not find your payment for: {{1}}. If you did pay, check the number and the amount on Sapotea, then tell us again. |
+| `payment_refunded` | Votre paiement pour : {{1}} ne peut pas être utilisé : trop tard, montant inexact, ou plus rien à payer. Nous vous le renvoyons en entier. | Your payment for: {{1}} can't be used: too late, not the exact amount, or nothing left to pay. We are sending all of it back. |
+| `offer_lost` | L'acheteur choisi pour : {{1}} n'est plus disponible. Si nous recevons votre paiement, nous vous le renverrons en entier. Vous pouvez choisir une autre offre sur Sapotea. | The shopper you chose for: {{1}} is no longer available. If we receive your payment, we will send it all back. You can choose another offer on Sapotea. |
+| `order_placed` | Votre acheteur a acheté : {{1}}. Suivez votre demande sur Sapotea. | Your shopper bought: {{1}}. Follow your request on Sapotea. |
+| `request_refunded` | Votre acheteur n'a pas pu acheter : {{1}}. Nous vous renvoyons tout ce que vous avez payé. Vous pouvez renvoyer votre demande sur Sapotea. | Your shopper could not buy: {{1}}. We are sending you back everything you paid. You can send your request again on Sapotea. |
+| `refund_sent` | Votre remboursement pour : {{1}} est envoyé. | Your refund for: {{1}} is sent. |
+| `offer_accepted` | Le client a payé votre offre pour : {{1}}. Vous avez {{2}} heures pour confirmer, acheter et entrer le numéro de commande sur Sapotea, même si votre avance tarde. | The customer paid your offer for: {{1}}. You have {{2}} hours to confirm, buy and enter the order number on Sapotea, even if your advance is late. |
+| `order_lost` | La commande pour : {{1}} est annulée et le client est remboursé. N'achetez rien. | The order for: {{1}} is cancelled and the customer is refunded. Don't buy anything. |
+| `advance_sent` | Votre avance pour : {{1}} est envoyée. Entrez le numéro de commande à temps sur Sapotea. | Your advance for: {{1}} is sent. Enter the order number in time on Sapotea. |
 | `request_expired` | Votre demande a expiré : {{1}}. Vous pouvez la renvoyer depuis « Mes demandes » sur Sapotea. | Your request has expired: {{1}}. You can send it again from "My requests" on Sapotea. |
 | `shopper_approved` | Votre candidature d'acheteur est acceptée. Vous pouvez faire des offres sur Sapotea. | Your application as a shopper is accepted. You can make offers on Sapotea. |
 | `shopper_rejected` | Nous n'avons pas retenu votre candidature d'acheteur. Vous pouvez la compléter et la renvoyer sur Sapotea. | We did not accept your application as a shopper. You can complete it and send it again on Sapotea. |
@@ -42,7 +49,7 @@ Until a template is approved, Meta refuses it and the email goes out.
 
 ## Other messages
 
-A message without a code is emailed to `WHATSAPP_SUPPORT_EMAIL`, through the outbox, with the sender's number. Support answers from their own WhatsApp: we have no inbox.
+A message without a code is emailed to `SUPPORT_EMAIL`, through the outbox, with the sender's number. Support answers from their own WhatsApp: we have no inbox.
 
 - Without that address, these messages are ignored, and our replies don't invite people to answer.
 - Only text is forwarded. For a photo or a voice note, the email says that one arrived. Reactions are ignored.
@@ -74,7 +81,7 @@ A person does this once:
 | `WHATSAPP_ACCESS_TOKEN` | The system user's token |
 | `WHATSAPP_APP_SECRET` | From the app's basic settings |
 | `WHATSAPP_VERIFY_TOKEN` | Any random text, such as `openssl rand -hex 32` |
-| `WHATSAPP_SUPPORT_EMAIL` | Optional: the address that receives other messages |
+| `SUPPORT_EMAIL` | The address that receives other messages, and answers to our emails |
 
 If only some of the first five are set, the server starts without WhatsApp and logs an error that names the missing ones.
 

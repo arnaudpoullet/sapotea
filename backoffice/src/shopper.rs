@@ -19,7 +19,7 @@ use common::model::shopper::ShopperApplication;
 use common::model::store::Store;
 use common::routes::{
     ABS_CATALOGUE, ABS_PLACES, ABS_SHOPPER_APPLICATION, ABS_STORES, PAGE_ACCOUNT_EN, PAGE_ACCOUNT_FR, abs_own_offers, abs_shopper_offer, abs_shopper_offers, abs_shopper_requests, abs_shopper_terms,
-    page_shopping,
+    page_orders, page_shopping,
 };
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
@@ -47,6 +47,7 @@ fn country_name(locale: Locale, country: &Country) -> String {
 fn status_name(locale: Locale, status: OfferStatus) -> &'static str {
     match status {
         OfferStatus::Live => td_string!(locale, shopper.live),
+        OfferStatus::Reserved => td_string!(locale, shopper.reserved),
         OfferStatus::Expired => td_string!(locale, shopper.expired),
         OfferStatus::Withdrawn => td_string!(locale, shopper.withdrawn),
         OfferStatus::Accepted => td_string!(locale, shopper.accepted),
@@ -56,7 +57,7 @@ fn status_name(locale: Locale, status: OfferStatus) -> &'static str {
 }
 
 /// An amount that someone typed. Larger ones would overflow the calculation.
-fn euros(input: &str) -> Option<Decimal> {
+pub fn euros(input: &str) -> Option<Decimal> {
     parse(input).filter(|amount| is_valid_amount(*amount, EURO_DECIMALS))
 }
 
@@ -72,7 +73,12 @@ fn Standing(membership: Membership) -> impl IntoView {
     let i18n = use_i18n();
     let name = membership.organisation_name;
     match membership.shopper {
-        Some(ShopperStatus::Approved) => view! { <p><A href=page_shopping(membership.organisation_id) attr:class=LINK>{name} " - " {t!(i18n, shopper.title)}</A></p> }.into_any(),
+        Some(ShopperStatus::Approved) => view! { <p class="flex flex-wrap gap-4">
+                <A href=page_shopping(membership.organisation_id) attr:class=LINK>{name} " - " {t!(i18n, shopper.title)}</A>
+                <A href=page_orders(membership.organisation_id) attr:class=LINK>{t!(i18n, shopper.orders)}</A>
+            </p>
+        }
+        .into_any(),
         Some(ShopperStatus::Pending) => view! { <p>{t!(i18n, shopper.pending)}</p> }.into_any(),
         Some(ShopperStatus::Suspended) => view! { <p>{t!(i18n, shopper.suspended)}</p> }.into_any(),
         Some(ShopperStatus::Rejected) | None => ().into_any(),
@@ -238,6 +244,7 @@ fn WorkPage(organisation_id: Uuid) -> impl IntoView {
     };
     view! {
         <p role="alert">{move || work.action.error.get().map(|code| error_text(i18n.get_locale(), code))}</p>
+        <p><A href=page_orders(organisation_id) attr:class=LINK>{t!(i18n, shopper.orders)}</A></p>
         <h2 class="mt-4 text-xl">{t!(i18n, shopper.requests)}</h2>
         <div class="my-4 flex flex-wrap gap-4">
             <label class=LABEL>{t!(i18n, shopper.store)}
@@ -317,10 +324,10 @@ fn OfferForm(request_id: Uuid, quantity: i32, work: Work) -> impl IntoView {
         let price = euros(&price.get()).filter(|price| *price > Decimal::ZERO)?;
         let items = item_price.with(|input| euros(input)).map(|item| item * Decimal::from(quantity));
         let line = |label: &'static str, item_total: Option<Decimal>| {
-            let payout = payout(price, item_total, &terms);
+            let payout = payout(price, item_total, terms.rates());
             view! { <p>{label} " " {money(payout.advance, EURO)} " " {td_string!(locale, shopper.now)} ", " {money(payout.balance, EURO)} " " {td_string!(locale, shopper.later)}</p> }
         };
-        let commission = payout(price, None, &terms).commission;
+        let commission = payout(price, None, terms.rates()).commission;
         let loses = items.is_some_and(|items| items > price - commission);
         Some(view! {
             {items.map(|items| line(td_string!(locale, shopper.price_checked), Some(items)))}

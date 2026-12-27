@@ -28,21 +28,49 @@
       "subject": "You received an offer for %{product}",
       "body": "Hello %{name},\n\nA shopper made you an offer for: %{product}.\n\nCompare the prices and delivery times, by air or by sea, then choose:\n\n%{link}\n\nAn offer is valid for 24 hours."
     },
-    "offer_accepted": {
-      "subject": "Your offer for %{product} is accepted",
-      "body": "Hello %{name},\n\nThe customer accepted your offer for: %{product}.\n\nDon't buy anything yet: we will tell you when the customer has paid.\n\n%{link}"
+    "payment_received": {
+      "subject": "We received your payment for %{product}",
+      "body": "Hello %{name},\n\nWe received your payment, and your shopper is taking care of: %{product}.\n\nWe will tell you when it is bought. If it can't be bought, you get everything back.\n\n%{link}"
     },
-    "offer_cancelled": {
-      "subject": "The customer cancelled their request for %{product}",
-      "body": "Hello %{name},\n\nThe customer cancelled their request for: %{product}. They had accepted your offer, but had not paid yet.\n\nDon't buy anything. Other requests are waiting for you:\n\n%{link}"
+    "payment_missing": {
+      "subject": "We can't find your payment for %{product}",
+      "body": "Hello %{name},\n\nWe looked for your payment for: %{product}, and did not find it.\n\nIf you have not paid, you can still do so while the offer is valid. If you did pay, check the number and the amount, then tell us again:\n\n%{link}"
     },
-    "request_reopened": {
-      "subject": "Your request for %{product} is open again",
-      "body": "Hello %{name},\n\nThe shopper whose offer you accepted for: %{product} is no longer available. You have nothing to pay.\n\nYour request is open again, and other shoppers can make you an offer:\n\n%{link}"
+    "payment_refunded": {
+      "subject": "We are returning your payment for %{product}",
+      "body": "Hello %{name},\n\nYour payment for: %{product} can't be used: it came too late, was not the exact amount, or there was nothing left to pay. We are sending all of it back.\n\nIf we had already confirmed another payment for this request, nothing changes for that one.\n\nSee your request:\n\n%{link}"
+    },
+    "offer_lost": {
+      "subject": "Your shopper for %{product} is no longer available",
+      "body": "Hello %{name},\n\nThe shopper you chose for: %{product} is no longer available. We were still checking your payment: if we receive it, we will send it all back.\n\nYou can choose another offer:\n\n%{link}"
+    },
+    "order_placed": {
+      "subject": "%{product} is bought",
+      "body": "Hello %{name},\n\nYour shopper bought: %{product}.\n\nFollow your request here:\n\n%{link}"
+    },
+    "request_refunded": {
+      "subject": "We are refunding you for %{product}",
+      "body": "Hello %{name},\n\nYour shopper could not buy: %{product}. We are sending you back everything you paid.\n\nYou can send your request again in one click:\n\n%{link}"
+    },
+    "refund_sent": {
+      "subject": "Your refund for %{product} is on its way",
+      "body": "Hello %{name},\n\nWe sent your refund for: %{product}.\n\n%{link}"
     },
     "request_expired": {
       "subject": "Your request for %{product} has expired",
       "body": "Hello %{name},\n\nYour request for: %{product} has expired.\n\nYou can send it again in one click:\n\n%{link}"
+    },
+    "offer_accepted": {
+      "subject": "The customer paid for %{product}",
+      "body": "Hello %{name},\n\nThe customer accepted and paid your offer for: %{product}.\n\nYou have %{hours} hours to confirm that the shop has it, buy it, and enter the order number. After that, the customer is refunded.\n\nWe send your advance once you have confirmed. If it takes time, buy with your own money: the %{hours} hours keep running.\n\n%{link}"
+    },
+    "order_lost": {
+      "subject": "Don't buy %{product}",
+      "body": "Hello %{name},\n\nThe order for: %{product} is cancelled, and the customer is refunded. Don't buy anything.\n\nIf you received an advance for it, we will contact you to get it back.\n\n%{link}"
+    },
+    "advance_sent": {
+      "subject": "Your advance for %{product} is sent",
+      "body": "Hello %{name},\n\nWe sent your advance to buy: %{product}.\n\nDon't forget to enter the order number in time:\n\n%{link}"
     },
     "shopper_approved": {
       "subject": "You are a shopper on Sapotea",

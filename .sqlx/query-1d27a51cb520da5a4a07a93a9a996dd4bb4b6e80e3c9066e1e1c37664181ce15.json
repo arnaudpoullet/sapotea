@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments SET status = $2, received = $3, received_euros = $4, paid_at = to_timestamp($5::bigint), provider_reference = $6 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "payment_status",
+            "kind": {
+              "Enum": [
+                "started",
+                "declared",
+                "accepted",
+                "refunded",
+                "cancelled",
+                "rejected"
+              ]
+            }
+          }
+        },
+        "Numeric",
+        "Numeric",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1d27a51cb520da5a4a07a93a9a996dd4bb4b6e80e3c9066e1e1c37664181ce15"
+}

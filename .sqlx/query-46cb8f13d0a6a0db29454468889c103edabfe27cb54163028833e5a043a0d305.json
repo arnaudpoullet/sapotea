@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.customer_id, r.product FROM requests r\n         WHERE r.status = 'open' AND r.open_until <= now()\n           AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND (o.status = 'reserved' OR (o.status = 'live' AND o.expires_at > now())))\n         ORDER BY r.open_until, r.id LIMIT 1 FOR UPDATE SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "customer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "customer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "product",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "product"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "46cb8f13d0a6a0db29454468889c103edabfe27cb54163028833e5a043a0d305"
+}

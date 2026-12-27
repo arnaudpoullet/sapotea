@@ -3,7 +3,8 @@
 mod test_utils;
 
 use common::model::enums::{
-    DeliveryMode, OfferStatus, OrganisationKind, OrganisationRole, RateMethod, RequestStatus, ShopperStatus, SiteKind, SiteStatus, SocialProvider, SurchargeKind, TransportMode,
+    DeliveryMode, LedgerAccount, OfferStatus, OrganisationKind, OrganisationRole, PaymentProvider, PaymentStatus, PayoutKind, PayoutStatus, RateMethod, RequestStatus, ShopperStatus, SiteKind,
+    SiteStatus, SocialProvider, SurchargeKind, TransportMode,
 };
 use serde::Serialize;
 use sqlx::{Encode, PgPool, Postgres, Type, TypeInfo};
@@ -44,6 +45,11 @@ async fn rust_and_postgres_enums_match() {
     add::<RequestStatus>(&mut rust, pool).await;
     add::<ShopperStatus>(&mut rust, pool).await;
     add::<OfferStatus>(&mut rust, pool).await;
+    add::<PaymentProvider>(&mut rust, pool).await;
+    add::<PaymentStatus>(&mut rust, pool).await;
+    add::<PayoutKind>(&mut rust, pool).await;
+    add::<PayoutStatus>(&mut rust, pool).await;
+    add::<LedgerAccount>(&mut rust, pool).await;
     add::<RateMethod>(&mut rust, pool).await;
     add::<SurchargeKind>(&mut rust, pool).await;
     add::<TransportMode>(&mut rust, pool).await;

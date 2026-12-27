@@ -1,17 +1,17 @@
 use crate::error::{ApiError, Ids, JsonBody};
 use crate::fail;
-use crate::handlers::requests::{begin, commit, lock};
+use crate::handlers::requests::{begin, commit};
 use crate::notifications::{self, Notification};
 use crate::services::Services;
 use axum::Json;
 use axum::extract::Extension;
 use axum::http::StatusCode;
 use common::dal::offers::{self, NewOption, Target};
-use common::dal::{carriers, pricing, requests, settings, users};
+use common::dal::{carriers, pricing, requests, settings};
 use common::model::auth::AuthUser;
-use common::model::enums::{RequestStatus, TransportMode};
+use common::model::enums::TransportMode;
 use common::model::error::ErrorCode;
-use common::model::offer::{AcceptOffer, NewOffer, OwnOffer, ReceivedOffer};
+use common::model::offer::{NewOffer, OwnOffer, ReceivedOffer};
 use common::model::pricing::Parcel;
 use common::model::settings::Settings;
 use sqlx::PgConnection;
@@ -140,32 +140,4 @@ pub async fn received(Extension(services): Extension<Services>, Extension(user):
         .ok_or(ErrorCode::NotFound)?;
     let received = offers::received(&mut transaction, request_id).await.map_err(|error| fail!("offers.received", error, %request_id))?;
     Ok(Json(received))
-}
-
-pub async fn accept(
-    Extension(services): Extension<Services>,
-    Extension(user): Extension<AuthUser>,
-    Ids(request_id): Ids<Uuid>,
-    JsonBody(AcceptOffer { option_id }): JsonBody<AcceptOffer>,
-) -> Result<StatusCode, ApiError> {
-    let mut transaction = begin(&services).await?;
-    if lock(&mut transaction, &user, request_id).await? != RequestStatus::Open {
-        return Err(ErrorCode::Outdated.into());
-    }
-    // Whoever is suspending this customer must either find the request unpaid, or stop it here.
-    let standing = users::lock_standing(&mut *transaction, user.id).await.map_err(|error| fail!("offers.accept.standing", error))?;
-    if standing.is_none_or(|standing| standing.suspended) {
-        return Err(ErrorCode::AccountSuspended.into());
-    }
-    let shopper_id = offers::accept(&mut transaction, request_id, option_id)
-        .await
-        .map_err(|error| fail!("offers.accept", error, %request_id))?
-        .ok_or(ErrorCode::Outdated)?;
-    requests::set_status(&mut transaction, request_id, RequestStatus::AwaitingPayment, Some(user.id))
-        .await
-        .map_err(|error| fail!("offers.accept.status", error, %request_id))?;
-    let product = lock_target(&mut transaction, request_id).await?.product;
-    notifications::queue_for_shopper(&services, &mut transaction, shopper_id, &Notification::OfferAccepted { shopper_id, product }).await?;
-    commit(transaction).await?;
-    Ok(StatusCode::NO_CONTENT)
 }

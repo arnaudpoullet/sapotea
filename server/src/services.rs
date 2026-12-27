@@ -2,6 +2,7 @@ use crate::auth::scheduler::Scheduler;
 use crate::auth::social::Social;
 use crate::email::Mailer;
 use crate::is_local_env;
+use crate::payments::Payments;
 use crate::whatsapp::WhatsApp;
 use axum_extra::extract::cookie::Key;
 use sqlx::PgPool;
@@ -24,6 +25,8 @@ pub struct Services {
     pub social: Arc<Social>,
     /// Without it, phone numbers cannot be verified.
     pub whatsapp: Option<Arc<WhatsApp>>,
+    /// Without it, nobody can pay.
+    pub payments: Option<Arc<Payments>>,
 }
 
 impl Services {
@@ -45,6 +48,7 @@ impl Services {
             scheduler,
             social: Arc::new(Social::from_env()),
             whatsapp: WhatsApp::from_env().map(Arc::new),
+            payments: Payments::from_env(is_local_env()).map(Arc::new),
         }
     }
 }

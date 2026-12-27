@@ -1,13 +1,13 @@
 mod test_utils;
 
 use axum::http::StatusCode;
-use axum::response::Response;
 use common::dal::{shoppers, users};
 use common::model::audit::{AuditAction, AuditEntry};
 use common::model::carrier::CarrierStatus;
-use common::model::enums::{DeliveryMode, OfferStatus, OrganisationRole, RequestStatus, ShopperStatus, TransportMode};
+use common::model::enums::{DeliveryMode, Locale, OfferStatus, OrganisationRole, RequestStatus, ShopperStatus, TransportMode};
 use common::model::error::ErrorCode;
-use common::model::offer::{AcceptOffer, NewOffer, OwnOffer, ReceivedOffer};
+use common::model::offer::{NewOffer, OwnOffer};
+use common::model::payment::StartPayment;
 use common::model::pricing::{RateCard, UpdateRateCard};
 use common::model::request::{Destination, OpenRequest, RequestHistory};
 use common::model::shopper::Suspension;
@@ -17,14 +17,6 @@ use server::handlers::requests::expire_due;
 use std::time::Duration;
 use test_utils::*;
 use uuid::Uuid;
-
-async fn received(app: &TestApp, market: &Market, request: Uuid) -> Vec<ReceivedOffer> {
-    json(app.get(&abs_request_offers(request), Some(&market.customer)).await).await
-}
-
-async fn accept(app: &TestApp, market: &Market, request: Uuid, option_id: Uuid) -> Response {
-    post(app, &abs_request_acceptance(request), &market.customer, &AcceptOffer { option_id }).await
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_customer_compares_offers_and_accepts_one() {
@@ -136,36 +128,33 @@ async fn a_customer_compares_offers_and_accepts_one() {
     let [by_globex, by_sea, by_air] = &offer.options[..] else { panic!("three options") };
     let stopped = CarrierStatus { active: false, preferred: true };
     assert_status(&put(&app, &abs_carrier_status(globex.id), admin, &stopped).await, StatusCode::NO_CONTENT);
-    assert_error(accept(&app, &market, id, by_globex.id).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
+    assert_error(pay(&app, &market, id, by_globex.id).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
     assert_eq!(received(&app, &market, id).await[0].options, [by_sea.clone(), by_air.clone()]);
-    let stranger = post(&app, &abs_request_acceptance(id), &shopper.owner, &AcceptOffer { option_id: by_sea.id }).await;
+    let stranger = post(
+        &app,
+        &abs_request_payments(id),
+        &shopper.owner,
+        &StartPayment {
+            option_id: by_sea.id,
+            locale: Locale::En,
+        },
+    )
+    .await;
     assert_status(&stranger, StatusCode::NOT_FOUND);
 
-    assert_status(&accept(&app, &market, id, by_sea.id).await, StatusCode::NO_CONTENT);
-    assert_error(accept(&app, &market, id, by_air.id).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
+    assert_status(&pay(&app, &market, id, by_sea.id).await, StatusCode::NO_CONTENT);
+    assert_error(pay(&app, &market, id, by_air.id).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
     let history: RequestHistory = json(app.get(&abs_request(id), Some(customer)).await).await;
-    assert_eq!(history.request.status, RequestStatus::AwaitingPayment);
+    assert_eq!(history.request.status, RequestStatus::Paid);
     assert_eq!(received(&app, &market, id).await[0].accepted_option_id, Some(by_sea.id));
-    let told = async |word: &str| {
-        let mut people = Vec::new();
-        for _ in 0..2 {
-            let email = app.next_email().await;
-            assert!(email.subject.contains(word) && email.body.contains(&page_shopping(shopper.id)), "{email:?}");
-            people.push(email.to);
-        }
-        people.sort();
-        assert_eq!(people, ["partner@example.com", "shopper@example.com"]);
-    };
-    told("acceptée").await;
+    let told: Vec<String> = sent_emails(&app).await.into_iter().map(|(to, _)| to).collect();
+    assert_eq!(told, ["ada@example.com", "partner@example.com", "shopper@example.com"]);
     let own: Vec<OwnOffer> = json(app.get(&abs_own_offers(shopper.id), Some(&partner)).await).await;
     assert_eq!((own[0].status, own[0].price), (OfferStatus::Accepted, dec!(80)));
     assert_eq!(json::<Vec<OpenRequest>>(app.get(&abs_shopper_requests(shopper.id, None, None), Some(&shopper.owner)).await).await, []);
 
-    // Until they pay, the customer may still cancel.
-    assert_status(&post(&app, &abs_request_cancellation(id), customer, &()).await, StatusCode::NO_CONTENT);
-    let own: Vec<OwnOffer> = json(app.get(&abs_own_offers(shopper.id), Some(&partner)).await).await;
-    assert_eq!(own[0].status, OfferStatus::Cancelled);
-    told("annulé").await;
+    // Once it is paid, the customer can no longer cancel.
+    assert_error(post(&app, &abs_request_cancellation(id), customer, &()).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
     let invalid = abs_shopper_requests(shopper.id, None, Some("%00"));
     assert_error(app.get(&invalid, Some(&shopper.owner)).await, StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::InvalidValue).await;
 
@@ -180,7 +169,7 @@ async fn a_customer_compares_offers_and_accepts_one() {
     let option = received(&app, &market, second).await[0].options[0].id;
     sqlx::query("UPDATE shoppers SET status = 'suspended'").execute(&app.services.pool).await.unwrap();
     assert_eq!(received(&app, &market, second).await, []);
-    assert_error(accept(&app, &market, second, option).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
+    assert_error(pay(&app, &market, second, option).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -198,11 +187,20 @@ async fn accepting_and_withdrawing_cannot_both_win() {
         }
         let options: Vec<Uuid> = received(&app, &market, id).await.iter().map(|offer| offer.options[0].id).collect();
         let path = abs_shopper_offer(shopper.id, made[0]);
-        let (first, second, withdrawn) = tokio::join!(accept(&app, &market, id, options[0]), accept(&app, &market, id, options[1]), delete(&app, &path, &shopper.owner));
+        let (first, second, withdrawn) = tokio::join!(pay(&app, &market, id, options[0]), pay(&app, &market, id, options[1]), delete(&app, &path, &shopper.owner));
         let statuses = [first.status(), second.status(), withdrawn.status()];
         assert!(statuses.iter().all(|status| status.is_success() || *status == StatusCode::CONFLICT), "round {round}: {statuses:?}");
-        let [first, second, withdrawn] = statuses.map(|status| status.is_success());
-        assert!(first != second && !(first && withdrawn), "round {round}: {statuses:?}");
+        // Whatever arrived bought one offer at most, never a withdrawn one, and the rest goes back.
+        let count = async |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).bind(id).fetch_one(&app.services.pool).await.unwrap();
+        let accepted = count("SELECT count(*) FROM offers WHERE request_id = $1 AND status = 'accepted'").await;
+        let refunded = count("SELECT count(*) FROM payouts WHERE request_id = $1 AND kind = 'refund'").await;
+        let arrived = i64::from(first.status().is_success()) + i64::from(second.status().is_success());
+        assert_eq!(accepted + refunded, arrived, "round {round}: {statuses:?}");
+        assert_eq!(status(&app, &market, id).await == RequestStatus::Paid, accepted == 1, "round {round}: {statuses:?}");
+        let own: Vec<OwnOffer> = json(app.get(&abs_own_offers(shopper.id), Some(&shopper.owner)).await).await;
+        let withdrawn_offer = own.iter().find(|offer| offer.id == made[0]).unwrap().status;
+        assert_eq!(withdrawn_offer == OfferStatus::Withdrawn, withdrawn.status().is_success(), "round {round}: {statuses:?}");
+        run(&app, "UPDATE requests SET status = 'cancelled' WHERE status = 'open'").await;
     }
     // Any member may withdraw, and then make another offer. Other organisations may not touch it.
     let partner = associate(&app, shopper, "partner@example.com").await;
@@ -218,66 +216,45 @@ async fn accepting_and_withdrawing_cannot_both_win() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn suspending_a_shopper_reopens_what_they_had_won() {
+async fn a_suspended_shopper_keeps_no_offer() {
     let app = TestApp::new().await;
     let market = market(&app).await;
-    let Market {
-        admin,
-        customer,
-        shopper,
-        offer: wanted,
-        ..
-    } = &market;
+    let Market { admin, customer, shopper, .. } = &market;
     let rival = approve_shopper(&app, admin, "rival@example.com").await;
     let decide = async |status: ShopperStatus| decide(&app, admin, shopper.id, status).await;
-    let status = async |request: Uuid| json::<RequestHistory>(app.get(&abs_request(request), Some(customer)).await).await.request.status;
-    let offer = async |shopper: &Buyer, request: Uuid| assert_status(&post(&app, &abs_shopper_offers(shopper.id, request), &shopper.owner, wanted).await, StatusCode::CREATED);
-
-    let (in_time, late, by_rival, waiting) = (ask(&app, &market).await, ask(&app, &market).await, ask(&app, &market).await, ask(&app, &market).await);
+    let offer = async |shopper: &Buyer, request: Uuid| offer(&app, &market, shopper, request).await;
+    let (won, by_rival, waiting) = (ask(&app, &market).await, ask(&app, &market).await, ask(&app, &market).await);
     offer(&rival, by_rival).await;
-    for request in [in_time, late, waiting] {
+    for request in [won, waiting] {
         offer(shopper, request).await;
     }
-    for request in [in_time, late, by_rival] {
+    for request in [won, by_rival] {
         let option = received(&app, &market, request).await[0].options[0].id;
-        assert_status(&accept(&app, &market, request, option).await, StatusCode::NO_CONTENT);
+        assert_status(&pay(&app, &market, request, option).await, StatusCode::NO_CONTENT);
     }
-    sqlx::query("UPDATE requests SET open_until = now() WHERE id = $1")
-        .bind(late)
-        .execute(&app.services.pool)
-        .await
-        .unwrap();
+    clear_emails(&app).await;
     assert_status(&decide(ShopperStatus::Suspended).await, StatusCode::NO_CONTENT);
-    assert_eq!(
-        [status(in_time).await, status(late).await, status(by_rival).await, status(waiting).await],
-        [RequestStatus::Open, RequestStatus::Expired, RequestStatus::AwaitingPayment, RequestStatus::Open]
-    );
-    let mut subjects = Vec::new();
-    for _ in 0..app.email_count().await {
-        let email = app.next_email().await;
-        if email.to == "ada@example.com" {
-            subjects.push(email.subject);
-        }
-    }
-    let told = |word: &str| subjects.iter().filter(|subject| subject.contains(word)).count();
-    assert_eq!((told("de nouveau ouverte"), told("expiré")), (1, 1), "{subjects:?}");
-    // Neither comes back when the shopper does.
+    let statuses = [status(&app, &market, won).await, status(&app, &market, by_rival).await, status(&app, &market, waiting).await];
+    assert_eq!(statuses, [RequestStatus::Refunded, RequestStatus::Paid, RequestStatus::Open]);
+    let told = sent_emails(&app).await;
+    assert_eq!(told.iter().filter(|(to, subject)| to == "ada@example.com" && subject.contains("remboursons")).count(), 1, "{told:?}");
+    // The offers don't come back when the shopper does.
     assert_status(&decide(ShopperStatus::Approved).await, StatusCode::NO_CONTENT);
-    assert_eq!((received(&app, &market, in_time).await, received(&app, &market, waiting).await), (vec![], vec![]));
-    offer(&rival, in_time).await;
-    let option = received(&app, &market, in_time).await[0].options[0].id;
-    assert_status(&accept(&app, &market, in_time, option).await, StatusCode::NO_CONTENT);
+    assert_eq!(received(&app, &market, waiting).await, []);
 
-    // A suspended shopper never keeps an offer that is accepted at the same moment.
+    // A suspended shopper never keeps an offer that is paid at the same moment.
     for round in 0..20 {
         let request = ask(&app, &market).await;
         offer(shopper, request).await;
         let option = received(&app, &market, request).await[0].options[0].id;
-        let (accepted, suspended) = tokio::join!(accept(&app, &market, request, option), decide(ShopperStatus::Suspended));
+        let (paid, suspended) = tokio::join!(pay(&app, &market, request, option), decide(ShopperStatus::Suspended));
         assert_status(&suspended, StatusCode::NO_CONTENT);
-        assert!([StatusCode::NO_CONTENT, StatusCode::CONFLICT].contains(&accepted.status()), "round {round}: {}", accepted.status());
-        assert_eq!(status(request).await, RequestStatus::Open, "round {round}");
-        assert_status(&post(&app, &abs_request_cancellation(request), customer, &()).await, StatusCode::NO_CONTENT);
+        assert!([StatusCode::NO_CONTENT, StatusCode::CONFLICT].contains(&paid.status()), "round {round}: {}", paid.status());
+        let after = status(&app, &market, request).await;
+        assert!([RequestStatus::Open, RequestStatus::Refunded].contains(&after), "round {round}: {after:?}");
+        if after == RequestStatus::Open {
+            assert_status(&post(&app, &abs_request_cancellation(request), customer, &()).await, StatusCode::NO_CONTENT);
+        }
         assert_status(&decide(ShopperStatus::Approved).await, StatusCode::NO_CONTENT);
     }
 }
@@ -312,9 +289,9 @@ async fn an_offer_is_worth_nothing_where_its_carrier_no_longer_delivers() {
     assert_eq!((left.len(), left[0].0.as_str()), (1, "Globex"));
     assert_eq!(carriers(collected).await, []);
     let acme = home.iter().find(|(carrier, _)| carrier == "Acme").unwrap().1;
-    assert_error(accept(&app, &market, at_home, acme).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
-    assert_error(accept(&app, &market, collected, point[0].1).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
-    assert_status(&accept(&app, &market, at_home, left[0].1).await, StatusCode::NO_CONTENT);
+    assert_error(pay(&app, &market, at_home, acme).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
+    assert_error(pay(&app, &market, collected, point[0].1).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
+    assert_status(&pay(&app, &market, at_home, left[0].1).await, StatusCode::NO_CONTENT);
     // What was accepted stays.
     run("DELETE FROM delivery_zones").await;
     assert_eq!(carriers(at_home).await, left);
@@ -334,11 +311,11 @@ async fn offers_last_while_the_shopper_has_an_active_member() {
     let partner = associate(&app, shopper, "partner@example.com").await;
     let (owner_id, partner_id) = (user_id(&app, "shopper@example.com").await, user_id(&app, "partner@example.com").await);
     let suspend = async |user: Uuid, suspended: bool| put(&app, &abs_suspension(user), admin, &Suspension { suspended }).await;
-    let status = async |request: Uuid| json::<RequestHistory>(app.get(&abs_request(request), Some(customer)).await).await.request.status;
+    let status = async |request: Uuid| status(&app, &market, request).await;
     let offer = async |cookie: &str, request: Uuid| post(&app, &abs_shopper_offers(shopper.id, request), cookie, wanted).await;
     let accept_first = async |request: Uuid| {
         let option = received(&app, &market, request).await[0].options[0].id;
-        accept(&app, &market, request, option).await
+        pay(&app, &market, request, option).await
     };
     let (won, waiting) = (ask(&app, &market).await, ask(&app, &market).await);
     for request in [won, waiting] {
@@ -353,20 +330,19 @@ async fn offers_last_while_the_shopper_has_an_active_member() {
         app.next_email().await;
     }
     assert_status(&accept_first(won).await, StatusCode::NO_CONTENT);
-    assert_eq!((app.email_count().await, app.next_email().await.to.as_str()), (1, "partner@example.com"));
+    let told: Vec<String> = sent_emails(&app).await.into_iter().map(|(to, _)| to).collect();
+    assert_eq!(told, ["ada@example.com", "partner@example.com"]);
 
-    // Without anyone left, every offer goes.
+    // Without anyone left, every offer goes, and what they had not bought is refunded.
     assert_status(&suspend(partner_id, true).await, StatusCode::NO_CONTENT);
-    assert_eq!(
-        (status(won).await, received(&app, &market, won).await, received(&app, &market, waiting).await),
-        (RequestStatus::Open, vec![], vec![])
-    );
+    assert_eq!((status(won).await, received(&app, &market, waiting).await), (RequestStatus::Refunded, vec![]));
     let email = app.next_email().await;
-    assert!(email.to == "ada@example.com" && email.subject.contains("de nouveau ouverte"), "{email:?}");
+    assert!(email.to == "ada@example.com" && email.subject.contains("remboursons"), "{email:?}");
     // Back again, they make new ones. The old ones are gone.
     for user in [owner_id, partner_id] {
         assert_status(&suspend(user, false).await, StatusCode::NO_CONTENT);
     }
+    let won = waiting;
     assert_eq!(received(&app, &market, won).await, []);
     assert_status(&offer(&shopper.owner, won).await, StatusCode::CREATED);
 
@@ -397,31 +373,13 @@ async fn offers_last_while_the_shopper_has_an_active_member() {
     assert_error(joined, StatusCode::FORBIDDEN, ErrorCode::AccountSuspended).await;
     assert!(!shoppers::active_members(&app.services.pool, shopper.id).await.unwrap().contains(&late_id));
 
-    // Suspending a customer cancels what waits for their payment, and the shopper is told.
+    // A suspended customer cannot start to pay.
     let customer_id = user_id(&app, "ada@example.com").await;
-    let unpaid = ask(&app, &market).await;
-    assert_status(&offer(&shopper.owner, unpaid).await, StatusCode::CREATED);
-    assert_status(&accept_first(unpaid).await, StatusCode::NO_CONTENT);
-    while app.email_count().await > 0 {
-        app.next_email().await;
-    }
-    assert_status(&suspend(customer_id, true).await, StatusCode::NO_CONTENT);
-    let mut told = Vec::new();
-    for _ in 0..app.email_count().await {
-        let email = app.next_email().await;
-        assert!(email.subject.contains("annulé"), "{email:?}");
-        told.push(email.to);
-    }
-    told.sort();
-    assert_eq!(told, ["partner@example.com", "shopper@example.com"]);
-    assert_status(&suspend(customer_id, false).await, StatusCode::NO_CONTENT);
-    assert_eq!((status(unpaid).await, status(won).await), (RequestStatus::Cancelled, RequestStatus::Open));
-    // Nor can they accept an offer while they are being suspended.
     let option = received(&app, &market, won).await[0].options[0].id;
     let mut suspending = app.services.pool.begin().await.unwrap();
     users::lock_standing(&mut *suspending, customer_id).await.unwrap();
     users::set_suspended(&mut *suspending, customer_id, true).await.unwrap();
-    let (accepted, ()) = tokio::join!(accept(&app, &market, won, option), async {
+    let (accepted, ()) = tokio::join!(pay(&app, &market, won, option), async {
         tokio::time::sleep(Duration::from_millis(300)).await;
         suspending.commit().await.unwrap();
     });
@@ -448,7 +406,7 @@ async fn offers_last_while_the_shopper_has_an_active_member() {
     assert_eq!((app.email_count().await, app.next_email().await.to.as_str()), (1, "shopper@example.com"));
     assert_status(&decide(&app, admin, shopper.id, ShopperStatus::Approved).await, StatusCode::NO_CONTENT);
     assert_status(&suspend(customer_id, false).await, StatusCode::NO_CONTENT);
-    for request in [won, waiting, answered] {
+    for request in [won, answered] {
         assert_status(&post(&app, &abs_request_cancellation(request), customer, &()).await, StatusCode::NO_CONTENT);
     }
 
@@ -470,7 +428,7 @@ async fn offers_last_while_the_shopper_has_an_active_member() {
         let option = async || received(&app, &market, request).await.first().map(|offer| offer.options[0].id);
         let meanwhile = async {
             match option().await {
-                Some(option) => accept(&app, &market, request, option).await.status(),
+                Some(option) => pay(&app, &market, request, option).await.status(),
                 None => offer(&partner, request).await.status(),
             }
         };
@@ -490,14 +448,17 @@ async fn offers_last_while_the_shopper_has_an_active_member() {
         if removed_too_late {
             assert_status(&suspend(partner_id, true).await, StatusCode::NO_CONTENT);
         }
-        assert_eq!(status(request).await, RequestStatus::Open, "round {round}");
-        let live: i64 = sqlx::query_scalar("SELECT count(*) FROM offers WHERE request_id = $1 AND status IN ('live', 'accepted')")
+        let after = status(request).await;
+        assert!([RequestStatus::Open, RequestStatus::Refunded].contains(&after), "round {round}: {after:?}");
+        let live: i64 = sqlx::query_scalar("SELECT count(*) FROM offers WHERE request_id = $1 AND status IN ('live', 'reserved')")
             .bind(request)
             .fetch_one(&app.services.pool)
             .await
             .unwrap();
         assert_eq!(live, 0, "round {round}");
-        assert_status(&post(&app, &abs_request_cancellation(request), customer, &()).await, StatusCode::NO_CONTENT);
+        if after == RequestStatus::Open {
+            assert_status(&post(&app, &abs_request_cancellation(request), customer, &()).await, StatusCode::NO_CONTENT);
+        }
         sqlx::query("UPDATE users SET suspended_at = NULL").execute(&app.services.pool).await.unwrap();
         sqlx::query("INSERT INTO memberships (organisation_id, user_id, roles, all_sites) VALUES ($1, $2, '{associate}', true) ON CONFLICT DO NOTHING")
             .bind(shopper.id)

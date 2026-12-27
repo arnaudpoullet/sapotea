@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE offers SET status = 'withdrawn' WHERE shopper_id = $1 AND status IN ('live', 'reserved')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "782f7208370fed37cbdb76d6f76f70077de146d4a7cdcb89c311eb1ec5262b7d"
+}

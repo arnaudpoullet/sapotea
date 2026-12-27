@@ -2,7 +2,7 @@
 //! nothing may run in the background.
 
 use crate::error::ApiError;
-use crate::handlers::requests;
+use crate::handlers::{orders, requests};
 use crate::services::Services;
 use crate::{fail, outbox};
 use axum::Router;
@@ -32,7 +32,9 @@ async fn require_scheduler(Extension(services): Extension<Services>, request: Re
 }
 
 async fn expire_requests(Extension(services): Extension<Services>) -> Result<StatusCode, ApiError> {
-    requests::expire_due(&services).await?;
+    // A failure of one must not stop the other.
+    let (expired, refunded) = (requests::expire_due(&services).await, orders::refund_late(&services).await);
+    expired.and(refunded)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

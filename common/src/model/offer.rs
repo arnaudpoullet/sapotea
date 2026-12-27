@@ -3,7 +3,7 @@
 use super::enums::{OfferStatus, TransportMode};
 use super::money::is_valid_amount;
 use super::pricing::PackageSize;
-use super::settings::{ALL_BPS, Settings};
+use super::settings::ALL_BPS;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -45,13 +45,23 @@ pub struct Payout {
     pub commission: Decimal,
 }
 
+/// In basis points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rates {
+    pub commission_bps: i32,
+    pub advance_bps: i32,
+}
+
+pub fn share_of(euros: Decimal, bps: i32) -> Decimal {
+    (euros * Decimal::from(bps) / Decimal::from(ALL_BPS)).round_dp_with_strategy(EURO_DECIMALS, RoundingStrategy::MidpointAwayFromZero)
+}
+
 /// With the verified price of all the items, the advance covers them. Otherwise it is a share of
 /// the price. Either way, what is left covers the commission.
-pub fn payout(price: Decimal, item_total: Option<Decimal>, settings: &Settings) -> Payout {
-    let share = |bps: i32| (price * Decimal::from(bps) / Decimal::from(ALL_BPS)).round_dp_with_strategy(EURO_DECIMALS, RoundingStrategy::MidpointAwayFromZero);
-    let commission = share(settings.commission_bps);
+pub fn payout(price: Decimal, item_total: Option<Decimal>, rates: Rates) -> Payout {
+    let commission = share_of(price, rates.commission_bps);
     let most = price - commission;
-    let advance = item_total.unwrap_or_else(|| share(settings.advance_bps)).min(most);
+    let advance = item_total.unwrap_or_else(|| share_of(price, rates.advance_bps)).min(most);
     Payout {
         advance,
         balance: most - advance,
@@ -85,7 +95,7 @@ pub struct ReceivedOffer {
     /// Unix time in seconds.
     pub expires_at: i64,
     pub options: Vec<OfferOption>,
-    /// Once the customer has accepted this offer.
+    /// Once the customer has paid this offer, or says so.
     pub accepted_option_id: Option<Uuid>,
 }
 
@@ -103,11 +113,6 @@ pub struct OwnOffer {
     pub expires_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AcceptOffer {
-    pub option_id: Uuid,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,17 +121,9 @@ mod tests {
 
     #[test]
     fn payouts_match_the_worked_example() {
-        let settings = Settings {
+        let rates = Rates {
             commission_bps: 800,
             advance_bps: 8000,
-            price_tolerance_bps: 200,
-            request_open_hours: 168,
-            max_open_requests: 5,
-            offer_valid_hours: 24,
-            order_deadline_hours: 12,
-            delivery_code_digits: 4,
-            delivery_code_attempts: 3,
-            delivery_attempts: 2,
         };
         for (price, item_total, advance, balance, commission) in [
             (dec!(80), Some(dec!(70)), dec!(70), dec!(3.60), dec!(6.40)),
@@ -135,7 +132,7 @@ mod tests {
             (dec!(80), Some(dec!(90)), dec!(73.60), dec!(0), dec!(6.40)),
             (dec!(0.99), None, dec!(0.79), dec!(0.12), dec!(0.08)),
         ] {
-            assert_eq!(payout(price, item_total, &settings), Payout { advance, balance, commission }, "{price} {item_total:?}");
+            assert_eq!(payout(price, item_total, rates), Payout { advance, balance, commission }, "{price} {item_total:?}");
         }
         let franc = Currency {
             code: "XOF".into(),

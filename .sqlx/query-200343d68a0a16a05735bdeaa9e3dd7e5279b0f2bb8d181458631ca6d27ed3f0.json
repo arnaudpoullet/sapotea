@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payouts (id, request_id, kind, status, shopper_id, amount, currency, euros) VALUES ($1, $2, 'advance', 'due', $3, $4, $5, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Numeric",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "200343d68a0a16a05735bdeaa9e3dd7e5279b0f2bb8d181458631ca6d27ed3f0"
+}

@@ -1,4 +1,4 @@
-CREATE TYPE offer_status AS ENUM ('live', 'expired', 'withdrawn', 'accepted', 'closed', 'cancelled');
+CREATE TYPE offer_status AS ENUM ('live', 'reserved', 'expired', 'withdrawn', 'accepted', 'closed', 'cancelled');
 
 CREATE TABLE offers (
     id UUID PRIMARY KEY,
@@ -19,7 +19,7 @@ CREATE TABLE offers (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX offers_one_live ON offers (request_id, shopper_id) WHERE status = 'live';
+CREATE UNIQUE INDEX offers_one_live ON offers (request_id, shopper_id) WHERE status IN ('live', 'reserved');
 CREATE UNIQUE INDEX offers_one_accepted ON offers (request_id) WHERE status = 'accepted';
 CREATE INDEX offers_shopper ON offers (shopper_id, created_at DESC);
 
@@ -49,4 +49,4 @@ CREATE TABLE offer_options (
 
 ALTER TABLE requests
     ADD COLUMN accepted_option_id UUID REFERENCES offer_options (id),
-    ADD CHECK (status <> 'awaiting_payment' OR accepted_option_id IS NOT NULL);
+    ADD CHECK ((accepted_option_id IS NOT NULL) = (status IN ('paid', 'confirmed', 'ordered', 'refunded')));

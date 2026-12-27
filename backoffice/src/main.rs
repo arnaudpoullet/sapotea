@@ -1,3 +1,4 @@
+mod orders;
 mod organisations;
 mod rates;
 mod session;
@@ -8,6 +9,7 @@ mod zones;
 include!(concat!(env!("OUT_DIR"), "/i18n/mod.rs"));
 
 use crate::i18n::{I18nContextProvider, Locale, t, use_i18n};
+use crate::orders::OrdersPage;
 use crate::organisations::{Home, TeamPage};
 use crate::rates::RatesPage;
 use crate::session::Gate;
@@ -38,6 +40,7 @@ fn App() -> impl IntoView {
                         <Route path=path!("/organisations/:organisation_id/delivery-zones") view=ZonesPage/>
                         <Route path=path!("/organisations/:organisation_id/rates") view=RatesPage/>
                         <Route path=path!("/organisations/:organisation_id/shopping") view=ShoppingPage/>
+                        <Route path=path!("/organisations/:organisation_id/orders") view=OrdersPage/>
                     </Routes></Gate>
                 </Router>
             </main>

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments SET status = 'cancelled' WHERE request_id = $1 AND status IN ('started', 'declared')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c52d9c536d614a7e7f5b746606f5210f368352b321eaadead2496e9def564177"
+}

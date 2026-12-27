@@ -4,7 +4,7 @@ This is the entry point for every coding agent. Detailed instructions live in `d
 
 The project is one Rust binary that serves a REST API, a Leptos SSR front-office, and two Leptos SPAs built by Trunk: a back-office and an admin. The front-office and back-office are installable PWAs.
 
-The six crates, the database, password accounts, social login, and email exist. So do carriers with their team, roles, sites, pickup points and delivery zones, the settings, the audit log, and phone verification with WhatsApp. So do rate cards, stores, shoppers, requests, offers and their acceptance, and notifications by WhatsApp or email. Payments, orders after acceptance, transport orders, deliveries and images are not built yet. Deployment and Terraform are written but have never run.
+The six crates, the database, password accounts, social login, and email exist. So do carriers with their team, roles, sites, pickup points and delivery zones, the settings, the audit log, and phone verification with WhatsApp. So do rate cards, stores, shoppers, requests, offers and their acceptance, and notifications by WhatsApp or email. So do payments by a transfer that an admin checks, the shopper's orders, advances, refunds and the ledger. The shopper's balance, carrier invoices, transport orders, parcel tracking, deliveries and images are not built yet. Deployment and Terraform are written but have never run.
 
 The product specification is [plans/sapotea-specification.md](plans/sapotea-specification.md). It covers the business rules, the statuses, the roles, the data model, and what is in or out of the MVP. Most of it is not built yet. Its section 12 lists open questions: ask, do not guess.
 
@@ -20,6 +20,7 @@ The product specification is [plans/sapotea-specification.md](plans/sapotea-spec
 | Front-office, back-office, admin, translations, PWA | [Front-ends](docs/agents/frontend.md) |
 | Image upload, storage, or display | [Images](docs/agents/images.md) |
 | WhatsApp: phone verification, webhook, configuration | [WhatsApp](docs/agents/whatsapp.md) |
+| Payments, refunds, advances, shoppers' orders, payment providers | [Payments](docs/agents/payments.md) |
 | Parcel tracking: TrackingMore, or another provider | [Tracking providers](docs/agents/architecture.md#tracking-providers) |
 | Writing or running tests | [Testing](docs/agents/testing.md) |
 | CI, Docker, Terraform, environment variables | [Delivery](docs/agents/delivery.md) |

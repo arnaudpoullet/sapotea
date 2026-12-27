@@ -5,6 +5,7 @@ use crate::handlers::carriers::admin_carrier_routes;
 use crate::handlers::health::health_routes;
 use crate::handlers::landing::redirect_to_language;
 use crate::handlers::organisations::{admin_routes, backoffice_routes};
+use crate::handlers::payments::{admin_payment_routes, payment_routes};
 use crate::handlers::phones::admin_phone_routes;
 use crate::handlers::places::{admin_place_routes, place_routes};
 use crate::handlers::pricing::{admin_pricing_routes, catalogue_routes};
@@ -17,6 +18,8 @@ use crate::handlers::stores::{admin_store_routes, store_routes};
 use crate::handlers::tasks::task_routes;
 use crate::handlers::webhooks::webhook_routes;
 use crate::observe::request_context;
+use crate::payments::Payments;
+use crate::payments::stub::stub_routes;
 use crate::security::{allow_page_scripts, set_headers, spa_policy};
 use crate::services::Services;
 use app::{App, shell};
@@ -55,13 +58,21 @@ pub fn build_router(options: LeptosOptions, services: Services) -> Router {
         .merge(admin_shopper_routes())
         .merge(admin_store_routes())
         .merge(admin_request_routes())
+        .merge(admin_payment_routes())
         .layer(from_fn(require_admin));
+    // Only on a developer's machine.
+    let stub = match services.payments.as_deref() {
+        Some(Payments::Stub(_)) => stub_routes(),
+        _ => Router::new(),
+    };
     let api = Router::new()
+        .merge(stub)
         .merge(health_routes())
         .merge(place_routes())
         .merge(catalogue_routes())
         .merge(store_routes())
         .merge(request_routes())
+        .merge(payment_routes())
         .nest(AUTH_BASE, auth_routes().merge(social_routes()))
         .nest(BACKOFFICE_BASE, backoffice_routes())
         .nest(ADMIN_BASE, admin)

@@ -193,6 +193,14 @@ pub async fn set_status(connection: &mut PgConnection, id: Uuid, status: Request
     record(connection, id, status, actor_id).await
 }
 
+/// The customer paid this option. Call with the request locked.
+pub async fn set_paid(connection: &mut PgConnection, id: Uuid, option_id: Uuid, actor_id: Option<Uuid>) -> Result<(), sqlx::Error> {
+    sqlx::query!("UPDATE requests SET status = 'paid', status_since = now(), accepted_option_id = $2 WHERE id = $1", id, option_id)
+        .execute(&mut *connection)
+        .await?;
+    record(connection, id, RequestStatus::Paid, actor_id).await
+}
+
 async fn record(connection: &mut PgConnection, request_id: Uuid, status: RequestStatus, actor_id: Option<Uuid>) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "INSERT INTO request_events (id, request_id, status, actor_id) VALUES ($1, $2, $3, $4)",
@@ -235,6 +243,7 @@ pub async fn detail_for_admin(connection: &mut PgConnection, id: Uuid) -> Result
     )
     .fetch_one(&mut *connection)
     .await?;
+    let order = super::orders::for_admin(&mut *connection, id).await?;
     Ok(Some(AdminRequestDetail {
         request,
         customer: customer.name,
@@ -243,14 +252,8 @@ pub async fn detail_for_admin(connection: &mut PgConnection, id: Uuid) -> Result
         events: events(&mut *connection, id).await?,
         offers: super::offers::for_admin(connection, id).await?,
         accepted_option_id: customer.accepted_option_id,
+        order,
     }))
-}
-
-/// Locks the customer's requests that wait for their payment.
-pub async fn lock_unpaid(executor: impl PgExecutor<'_>, customer_id: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
-    sqlx::query_scalar!("SELECT id FROM requests WHERE customer_id = $1 AND status = 'awaiting_payment' ORDER BY id FOR UPDATE", customer_id)
-        .fetch_all(executor)
-        .await
 }
 
 pub struct OpenFilter {
@@ -259,7 +262,7 @@ pub struct OpenFilter {
 }
 
 /// What a shopper may make an offer for: not the requests of their own members, nor of someone
-/// whose account is suspended. The most urgent first.
+/// whose account is suspended, nor those that wait for a payment to be checked. The most urgent first.
 pub async fn open(executor: impl PgExecutor<'_>, shopper_id: Uuid, filter: &OpenFilter) -> Result<Vec<OpenRequest>, sqlx::Error> {
     sqlx::query_as!(
         OpenRequest,
@@ -267,7 +270,9 @@ pub async fn open(executor: impl PgExecutor<'_>, shopper_id: Uuid, filter: &Open
                   r.delivery_mode AS "delivery_mode: DeliveryMode", extract(epoch FROM r.open_until)::bigint AS "open_until!",
                   EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND o.shopper_id = $1 AND o.status = 'live' AND o.expires_at > now()) AS "offered!"
            FROM requests r JOIN stores s ON s.id = r.store_id JOIN cities c ON c.id = r.city_id JOIN users u ON u.id = r.customer_id
-           WHERE r.status = 'open' AND r.open_until > now() AND u.suspended_at IS NULL AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.organisation_id = $1 AND m.user_id = r.customer_id)
+           WHERE r.status = 'open' AND r.open_until > now() AND u.suspended_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND o.status = 'reserved')
+             AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.organisation_id = $1 AND m.user_id = r.customer_id)
              AND ($2::uuid IS NULL OR r.store_id = $2) AND ($3::text IS NULL OR s.country = $3)
            ORDER BY r.open_until, r.id"#,
         shopper_id,

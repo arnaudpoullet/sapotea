@@ -1,7 +1,7 @@
 use crate::auth::middleware::require_shopper;
 use crate::error::{ApiError, Ids, JsonBody, Params};
-use crate::handlers::offers;
-use crate::handlers::requests::{begin, cancel_locked, commit};
+use crate::handlers::requests::{begin, commit};
+use crate::handlers::{offers, orders};
 use crate::notifications::{self, Notification};
 use crate::services::Services;
 use crate::{audit, fail};
@@ -11,9 +11,9 @@ use axum::middleware::from_fn;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use common::dal::audit::NewAuditEntry;
-use common::dal::offers::Reopened;
+use common::dal::offers::Lost;
 use common::dal::requests::{self, OpenFilter};
-use common::dal::{self, shoppers, users};
+use common::dal::{self, payments, shoppers, users};
 use common::model::audit::AuditAction;
 use common::model::auth::AuthUser;
 use common::model::enums::ShopperStatus;
@@ -21,7 +21,10 @@ use common::model::error::ErrorCode;
 use common::model::places::is_country_code;
 use common::model::request::OpenRequest;
 use common::model::shopper::{Shopper, ShopperApplication, ShopperDecision, Suspension};
-use common::routes::{PATH_OWN_OFFER, PATH_OWN_OFFERS, PATH_REQUEST_OFFERS, PATH_REQUESTS, PATH_SHOPPER_APPLICATION, PATH_SHOPPER_STATUS, PATH_SHOPPER_TERMS, PATH_SHOPPERS, PATH_SUSPENSION};
+use common::routes::{
+    PATH_ORDER_CONFIRMATION, PATH_ORDER_PURCHASE, PATH_ORDER_UNAVAILABILITY, PATH_ORDERS, PATH_OWN_OFFER, PATH_OWN_OFFERS, PATH_REQUEST_OFFERS, PATH_REQUESTS, PATH_SHOPPER_APPLICATION,
+    PATH_SHOPPER_STATUS, PATH_SHOPPER_TERMS, PATH_SHOPPERS, PATH_SUSPENSION,
+};
 use serde::Deserialize;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -39,6 +42,10 @@ pub fn shopper_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route(PATH_SHOPPER_TERMS, get(offers::terms))
         .route(PATH_OWN_OFFERS, get(offers::own))
         .route(PATH_OWN_OFFER, delete(offers::withdraw))
+        .route(PATH_ORDERS, get(orders::own))
+        .route(PATH_ORDER_CONFIRMATION, post(orders::confirm))
+        .route(PATH_ORDER_UNAVAILABILITY, post(orders::unavailable))
+        .route(PATH_ORDER_PURCHASE, post(orders::purchase))
         .layer(from_fn(require_shopper))
 }
 
@@ -117,7 +124,7 @@ async fn decide(
 }
 
 /// Locks one person out, or lets them back in. The offers of their shopper organisation stay while
-/// someone else can handle them. What they had to pay for as a customer is cancelled.
+/// someone else can handle them. As a customer, what they have not paid yet is cancelled.
 async fn set_suspended(
     Extension(services): Extension<Services>,
     Extension(admin): Extension<AuthUser>,
@@ -145,12 +152,9 @@ async fn set_suspended(
         close_if_deserted(&services, &mut transaction, shopper_id, admin.id).await?;
     }
     if suspended {
-        let unpaid = requests::lock_unpaid(&mut *transaction, user_id)
+        payments::cancel_of_customer(&mut transaction, user_id)
             .await
-            .map_err(|error| fail!("shoppers.set_suspended.unpaid", error, %user_id))?;
-        for request_id in unpaid {
-            cancel_locked(&services, &mut transaction, request_id, admin.id).await?;
-        }
+            .map_err(|error| fail!("shoppers.set_suspended.payments", error, %user_id))?;
     }
     let action = if suspended { AuditAction::AccountSuspended } else { AuditAction::AccountRestored };
     let entry = NewAuditEntry {
@@ -179,23 +183,15 @@ pub async fn close_if_deserted(services: &Services, connection: &mut PgConnectio
     }
 }
 
-/// Nobody waits for a shopper who cannot work any more. Customers who had accepted their offer are told.
+/// Nobody waits for a shopper who cannot work any more. Customers who paid get everything back, unless
+/// the goods are bought. Those whose payment was being checked are told.
 async fn withdraw_all(services: &Services, connection: &mut PgConnection, shopper_id: Uuid, actor_id: Uuid) -> Result<(), ApiError> {
-    let reopened = dal::offers::withdraw_all(connection, shopper_id, actor_id)
+    orders::refund_unfinished(services, connection, shopper_id, actor_id).await?;
+    let lost = dal::offers::withdraw_all(connection, shopper_id)
         .await
         .map_err(|error| fail!("shoppers.withdraw_all", error, %shopper_id))?;
-    for Reopened {
-        request_id,
-        customer_id,
-        product,
-        open,
-    } in reopened
-    {
-        let notification = match open {
-            true => Notification::RequestReopened { request_id, product },
-            false => Notification::RequestExpired { request_id, product },
-        };
-        notifications::queue(services, connection, customer_id, &notification).await?;
+    for Lost { request_id, customer_id, product } in lost {
+        notifications::queue(services, connection, customer_id, &Notification::OfferLost { request_id, product }).await?;
     }
     Ok(())
 }

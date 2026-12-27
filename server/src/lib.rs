@@ -8,6 +8,7 @@ pub mod handlers;
 pub mod notifications;
 pub mod observe;
 pub mod outbox;
+pub mod payments;
 pub mod ratelimit;
 pub mod router;
 pub mod security;

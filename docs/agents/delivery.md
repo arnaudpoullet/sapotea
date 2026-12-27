@@ -70,7 +70,7 @@ A person does this once, in order:
 | `DOMAIN`, `EMAIL_FROM`, `ALERT_EMAIL` | Stage 2's variables |
 | `SOCIAL_PROVIDERS` | Optional, such as `["google"]` |
 | `WHATSAPP_ENABLED` | Optional, `true` once the WhatsApp secrets have values |
-| `WHATSAPP_SUPPORT_EMAIL` | Optional, the address that receives what people write on WhatsApp |
+| `PAYMENT_ORANGE_MONEY_NUMBER`, `PAYMENT_WAVE_NUMBER` | The numbers that customers pay to. At least one, or nobody can pay |
 
 ## Environment variables
 
@@ -83,7 +83,8 @@ A person does this once, in order:
 | `SES_SMTP_HOST`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_FROM_EMAIL` | Email |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Social login. Without its pair, a provider is hidden |
 | `WHATSAPP_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | [WhatsApp](whatsapp.md). Unless all are set, phone numbers cannot be verified |
-| `WHATSAPP_SUPPORT_EMAIL` | Optional. Receives the WhatsApp messages that have no code |
+| `SUPPORT_EMAIL` | Receives answers to our emails (`Reply-To`) and the WhatsApp messages that have no code. Terraform sets it to `contact@sapotea.com` |
+| `PAYMENT_PROVIDER`, `PAYMENT_ORANGE_MONEY_NUMBER`, `PAYMENT_WAVE_NUMBER` | [Payments](payments.md). Without a number, customers can't pay |
 | `SCHEDULER_SERVICE_ACCOUNT` | Email of the service account that may start scheduled tasks. Unused if `ENV=local` |
 | `ASSETS_BUCKET` | Image bucket, unless `ENV=local` |
 | `ENV` | `local` selects disk storage and readable logs |

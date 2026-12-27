@@ -1,6 +1,6 @@
 use crate::auth::middleware::require_user;
 use crate::error::{ApiError, Ids, JsonBody, Params};
-use crate::handlers::offers;
+use crate::handlers::{offers, orders};
 use crate::notifications::{self, Notification};
 use crate::services::Services;
 use crate::{codes, fail};
@@ -9,14 +9,14 @@ use axum::http::StatusCode;
 use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use common::dal::offers::{Accepted, Due};
-use common::dal::{self, carriers, requests, stores};
+use common::dal::offers::Due;
+use common::dal::{self, carriers, payments, requests, stores};
 use common::model::auth::AuthUser;
 use common::model::enums::RequestStatus;
 use common::model::error::ErrorCode;
 use common::model::places::is_country_code;
 use common::model::request::{AdminRequest, AdminRequestDetail, Destination, DestinationOption, NewRequest, Request, RequestHistory};
-use common::routes::{PATH_DESTINATIONS, PATH_REQUEST, PATH_REQUEST_ACCEPTANCE, PATH_REQUEST_CANCELLATION, PATH_REQUEST_OFFERS, PATH_REQUEST_RESUBMISSION, PATH_REQUESTS};
+use common::routes::{PATH_DESTINATIONS, PATH_ORDER_PRICE, PATH_REQUEST, PATH_REQUEST_CANCELLATION, PATH_REQUEST_OFFERS, PATH_REQUEST_RESUBMISSION, PATH_REQUESTS};
 use serde::Deserialize;
 use sqlx::{PgConnection, Postgres, Transaction};
 use std::time::{Duration, Instant};
@@ -28,7 +28,7 @@ const PAGE_SIZE: i64 = 50;
 /// Keeps the offset from overflowing.
 const MAX_PAGE: i64 = 1_000_000;
 /// Ends a run before its request times out. The next run continues.
-const RUN_BUDGET: Duration = Duration::from_secs(30);
+pub const RUN_BUDGET: Duration = Duration::from_secs(30);
 const LOCAL_POLL_INTERVAL: Duration = Duration::from_secs(30);
 
 pub fn request_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
@@ -36,7 +36,6 @@ pub fn request_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route(PATH_REQUESTS, get(list).post(create))
         .route(PATH_REQUEST, get(find))
         .route(PATH_REQUEST_OFFERS, get(offers::received))
-        .route(PATH_REQUEST_ACCEPTANCE, post(offers::accept))
         .route(PATH_REQUEST_CANCELLATION, post(cancel))
         .route(PATH_REQUEST_RESUBMISSION, post(resubmit))
         .layer(from_fn(require_user));
@@ -44,7 +43,10 @@ pub fn request_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
 }
 
 pub fn admin_request_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new().route(PATH_REQUESTS, get(list_all)).route(PATH_REQUEST, get(detail))
+    Router::new()
+        .route(PATH_REQUESTS, get(list_all))
+        .route(PATH_REQUEST, get(detail))
+        .route(PATH_ORDER_PRICE, post(orders::verify_price))
 }
 
 #[derive(Deserialize)]
@@ -91,6 +93,7 @@ pub async fn poll(services: Services) {
     loop {
         // Already logged.
         let _ = expire_due(&services).await;
+        let _ = orders::refund_late(&services).await;
         tokio::time::sleep(LOCAL_POLL_INTERVAL).await;
     }
 }
@@ -120,7 +123,10 @@ async fn find(Extension(services): Extension<Services>, Extension(user): Extensi
         .map_err(|error| fail!("requests.find", error, %request_id))?
         .ok_or(ErrorCode::NotFound)?;
     let events = requests::events(&services.pool, request_id).await.map_err(|error| fail!("requests.find.events", error, %request_id))?;
-    Ok(Json(RequestHistory { request, events }))
+    let payment = payments::of_request(&services.pool, request_id)
+        .await
+        .map_err(|error| fail!("requests.find.payment", error, %request_id))?;
+    Ok(Json(RequestHistory { request, events, payment }))
 }
 
 pub async fn begin(services: &Services) -> Result<Transaction<'static, Postgres>, ApiError> {
@@ -176,36 +182,29 @@ pub async fn lock(connection: &mut PgConnection, user: &AuthUser, request_id: Uu
     Ok(status.ok_or(ErrorCode::NotFound)?)
 }
 
-/// Possible until the customer pays.
+/// Possible until the payment is found. Money that arrives later goes back.
 async fn cancel(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>, Ids(request_id): Ids<Uuid>) -> Result<StatusCode, ApiError> {
     let mut transaction = begin(&services).await?;
-    let status = lock(&mut transaction, &user, request_id).await?;
-    if !matches!(status, RequestStatus::Open | RequestStatus::AwaitingPayment) {
+    if lock(&mut transaction, &user, request_id).await? != RequestStatus::Open {
         return Err(ErrorCode::Outdated.into());
     }
-    cancel_locked(&services, &mut transaction, request_id, user.id).await?;
-    commit(transaction).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Call with the request locked. Tells the shopper whose offer was accepted, if any.
-pub async fn cancel_locked(services: &Services, connection: &mut PgConnection, request_id: Uuid, actor_id: Uuid) -> Result<(), ApiError> {
-    requests::set_status(connection, request_id, RequestStatus::Cancelled, Some(actor_id))
+    payments::cancel_active(&mut transaction, request_id)
         .await
-        .map_err(|error| fail!("requests.cancel", error, %request_id))?;
-    let accepted = dal::offers::cancel_all(connection, request_id)
+        .map_err(|error| fail!("requests.cancel.payment", error, %request_id))?;
+    dal::offers::cancel_all(&mut *transaction, request_id)
         .await
         .map_err(|error| fail!("requests.cancel.offers", error, %request_id))?;
-    if let Some(Accepted { shopper_id, product }) = accepted {
-        notifications::queue_for_shopper(services, connection, shopper_id, &Notification::OfferCancelled { shopper_id, product }).await?;
-    }
-    Ok(())
+    requests::set_status(&mut transaction, request_id, RequestStatus::Cancelled, Some(user.id))
+        .await
+        .map_err(|error| fail!("requests.cancel", error, %request_id))?;
+    commit(transaction).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Asks again for the same thing. A repeated click leads to the same new request.
 async fn resubmit(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>, Ids(request_id): Ids<Uuid>) -> Result<(StatusCode, Json<Uuid>), ApiError> {
     let mut transaction = begin(&services).await?;
-    if lock(&mut transaction, &user, request_id).await? != RequestStatus::Expired {
+    if !matches!(lock(&mut transaction, &user, request_id).await?, RequestStatus::Expired | RequestStatus::Refunded) {
         return Err(ErrorCode::Outdated.into());
     }
     let expired = requests::find(&mut *transaction, user.id, request_id)

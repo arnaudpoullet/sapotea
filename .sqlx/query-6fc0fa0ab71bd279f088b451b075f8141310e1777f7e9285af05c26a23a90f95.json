@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM served_offer_options v JOIN offer_options p ON p.id = v.id JOIN offers o ON o.id = p.offer_id JOIN shoppers s ON s.organisation_id = o.shopper_id\n               WHERE v.id = $2 AND o.request_id = $1 AND o.status = 'live' AND o.expires_at > now() AND s.status = 'approved'\n           ) AS \"payable!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payable!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6fc0fa0ab71bd279f088b451b075f8141310e1777f7e9285af05c26a23a90f95"
+}

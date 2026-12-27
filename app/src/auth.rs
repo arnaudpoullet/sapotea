@@ -54,6 +54,7 @@ pub fn error_text(locale: Locale, code: ErrorCode) -> String {
         ErrorCode::InvalidUrl => td_string!(locale, requests.invalid_url).to_string(),
         ErrorCode::TooManyOpenRequests => td_string!(locale, requests.too_many).to_string(),
         ErrorCode::Outdated => td_string!(locale, requests.outdated).to_string(),
+        ErrorCode::PaymentUnavailable => td_string!(locale, requests.payment_unavailable).to_string(),
         ErrorCode::InvalidRequest
         | ErrorCode::Unauthorized
         | ErrorCode::Forbidden
@@ -62,6 +63,8 @@ pub fn error_text(locale: Locale, code: ErrorCode) -> String {
         | ErrorCode::OfferExists
         | ErrorCode::NoCarrier
         | ErrorCode::OfferTooLow
+        | ErrorCode::ReferenceUsed
+        | ErrorCode::PriceDiffers
         | ErrorCode::Internal => td_string!(locale, auth.internal).to_string(),
     }
 }

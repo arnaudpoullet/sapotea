@@ -11,6 +11,12 @@ pub fn now() -> i64 {
     (Date::now() / MS_PER_SECOND) as i64
 }
 
+/// Reads what a `datetime-local` field holds, as UTC.
+pub fn parse_minute(value: &str) -> Option<i64> {
+    let milliseconds = Date::parse(&format!("{value}Z"));
+    milliseconds.is_finite().then_some((milliseconds / MS_PER_SECOND) as i64)
+}
+
 /// `2026-12-31`, in UTC.
 pub fn date_text(seconds: i64) -> String {
     let date = Date::new(&JsValue::from_f64(seconds as f64 * MS_PER_SECOND));

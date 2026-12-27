@@ -1,3 +1,4 @@
+use super::offer::Rates;
 use serde::{Deserialize, Serialize};
 
 pub const ALL_BPS: i64 = 10_000;
@@ -27,6 +28,13 @@ pub struct Settings {
 }
 
 impl Settings {
+    pub fn rates(&self) -> Rates {
+        Rates {
+            commission_bps: self.commission_bps,
+            advance_bps: self.advance_bps,
+        }
+    }
+
     /// What is left after the advance must cover the commission.
     pub fn is_valid(&self) -> bool {
         let share = i64::from(self.commission_bps) + i64::from(self.advance_bps);

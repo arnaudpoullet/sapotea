@@ -39,6 +39,8 @@ pub fn error_text(code: ErrorCode) -> &'static str {
         ErrorCode::Forbidden => "This account is not an administrator.",
         ErrorCode::NotFound => "This no longer exists. Reload the page.",
         ErrorCode::Outdated => "Someone changed this since the page loaded. Check the new version.",
+        ErrorCode::ReferenceUsed => "This transaction was already entered for another payment.",
+        ErrorCode::PriceDiffers => "The shopper's price is too far from this one. The advance does not change.",
         ErrorCode::SocialLoginFailed => "Signing in failed. Try again.",
         ErrorCode::SocialEmailMissing => "Your account there has no verified email address. Use another way to log in.",
         ErrorCode::TooManyRequests => "Too many attempts. Try again later.",

@@ -3,7 +3,7 @@ mod test_utils;
 use axum::http::StatusCode;
 use common::model::enums::{OfferStatus, RequestStatus};
 use common::model::error::ErrorCode;
-use common::model::offer::{AcceptOffer, OwnOffer, ReceivedOffer};
+use common::model::offer::{OwnOffer, ReceivedOffer};
 use common::model::request::{AdminRequest, AdminRequestDetail, RequestHistory};
 use common::routes::*;
 use server::handlers::requests::expire_due;
@@ -33,17 +33,12 @@ async fn a_request_expires_only_after_its_last_offer() {
     assert_eq!(app.email_count().await, emails + 1);
     assert!(app.next_email().await.subject.contains("expiré"));
 
-    // An old offer cannot be accepted, even before the task runs.
+    // An old offer cannot be paid, even before the task runs.
     let offers = async || json::<Vec<ReceivedOffer>>(app.get(&abs_request_offers(answered), Some(customer)).await).await;
     let option_id = offers().await[0].options[0].id;
     set("UPDATE offers SET expires_at = now()").await;
     assert_eq!(offers().await, []);
-    assert_error(
-        post(&app, &abs_request_acceptance(answered), customer, &AcceptOffer { option_id }).await,
-        StatusCode::CONFLICT,
-        ErrorCode::Outdated,
-    )
-    .await;
+    assert_error(start(&app, &market, answered, option_id).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
     for _ in 0..2 {
         expire_due(&app.services).await.unwrap();
     }

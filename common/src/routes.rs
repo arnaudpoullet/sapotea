@@ -1,4 +1,4 @@
-use crate::model::enums::{DeliveryMode, Locale, RequestStatus, SocialProvider};
+use crate::model::enums::{DeliveryMode, Locale, PaymentProvider, PayoutStatus, RequestStatus, SocialProvider};
 use const_format::concatcp;
 use uuid::Uuid;
 
@@ -53,7 +53,9 @@ pub const PATH_REQUEST_CANCELLATION: &str = "/requests/{request_id}/cancellation
 pub const PATH_REQUEST_RESUBMISSION: &str = "/requests/{request_id}/resubmission";
 
 pub const PATH_REQUEST_OFFERS: &str = "/requests/{request_id}/offers";
-pub const PATH_REQUEST_ACCEPTANCE: &str = "/requests/{request_id}/acceptance";
+/// Paying an offer accepts it.
+pub const PATH_REQUEST_PAYMENTS: &str = "/requests/{request_id}/payments";
+pub const PATH_PAYMENT_DECLARATION: &str = "/requests/{request_id}/payments/{payment_id}/declaration";
 
 /// In the back-office.
 pub const PATH_SHOPPER_APPLICATION: &str = "/shopper-application";
@@ -62,6 +64,10 @@ pub const PATH_SHOPPER_APPLICATION: &str = "/shopper-application";
 pub const PATH_SHOPPER_TERMS: &str = "/terms";
 pub const PATH_OWN_OFFERS: &str = "/offers";
 pub const PATH_OWN_OFFER: &str = "/offers/{offer_id}";
+pub const PATH_ORDERS: &str = "/orders";
+pub const PATH_ORDER_CONFIRMATION: &str = "/orders/{request_id}/confirmation";
+pub const PATH_ORDER_UNAVAILABILITY: &str = "/orders/{request_id}/unavailability";
+pub const PATH_ORDER_PURCHASE: &str = "/orders/{request_id}/purchase";
 
 pub const AUTH_BASE: &str = "/auth";
 pub const PATH_REGISTER: &str = "/register";
@@ -81,9 +87,12 @@ pub const ADMIN_BASE: &str = "/admin";
 /// The signed-in user, if allowed into the group it is nested in.
 pub const PATH_ME: &str = "/me";
 
-/// Called by Cloud Scheduler
 pub const WEBHOOKS_BASE: &str = "/webhooks";
 pub const PATH_WHATSAPP: &str = "/whatsapp";
+pub const PATH_PAYMENT_WEBHOOK: &str = "/payments/{provider}";
+/// Plays the provider's page, on a developer's machine.
+pub const PATH_STUB_CHECKOUT: &str = "/stub-checkout/{payment_id}";
+/// Called by Cloud Scheduler
 pub const TASKS_BASE: &str = "/tasks";
 pub const PATH_SEND_EMAILS: &str = "/send-emails";
 pub const PATH_EXPIRE_REQUESTS: &str = "/expire-requests";
@@ -113,6 +122,14 @@ pub const PATH_ADMIN_RATE_CARDS: &str = "/organisations/{organisation_id}/rate-c
 pub const PATH_ADMIN_RATE_CARD: &str = "/organisations/{organisation_id}/rate-cards/{rate_card_id}";
 pub const PATH_SHOPPERS: &str = "/shoppers";
 pub const PATH_SHOPPER_STATUS: &str = "/shoppers/{organisation_id}/status";
+pub const PATH_PAYMENTS: &str = "/payments";
+pub const PATH_PAYMENT_RECEIPT: &str = "/payments/{payment_id}/receipt";
+pub const PATH_PAYMENT_REJECTION: &str = "/payments/{payment_id}/rejection";
+pub const PATH_ORDER_PRICE: &str = "/orders/{request_id}/price";
+pub const PATH_PAYOUTS: &str = "/payouts";
+pub const PATH_PAYOUT_SENT: &str = "/payouts/{payout_id}/sent";
+/// Advances that shoppers have to give back.
+pub const PATH_RECOVERIES: &str = "/recoveries";
 pub const PATH_SUSPENSION: &str = "/users/{user_id}/suspension";
 pub const PATH_GOODS_TYPES: &str = "/goods-types";
 pub const PATH_PACKAGE_SIZES: &str = "/package-sizes";
@@ -141,6 +158,8 @@ pub const ABS_STORES: &str = concatcp!(API_BASE, PATH_STORES);
 pub const ABS_REQUESTS: &str = concatcp!(API_BASE, PATH_REQUESTS);
 pub const ABS_SHOPPER_APPLICATION: &str = concatcp!(API_BASE, BACKOFFICE_BASE, PATH_SHOPPER_APPLICATION);
 pub const ABS_ADMIN_REQUESTS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_REQUESTS);
+pub const ABS_ADMIN_PAYMENTS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_PAYMENTS);
+pub const ABS_ADMIN_RECOVERIES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_RECOVERIES);
 pub const ABS_EXPIRE_REQUESTS: &str = concatcp!(API_BASE, TASKS_BASE, PATH_EXPIRE_REQUESTS);
 pub const ABS_ADMIN_SHOPPERS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_SHOPPERS);
 pub const ABS_ADMIN_STORES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_STORES);
@@ -177,6 +196,11 @@ pub const ADMIN_MOUNT: &str = "/admin";
 /// Where a shopper organisation finds requests and makes offers.
 pub fn page_shopping(organisation_id: Uuid) -> String {
     format!("{BACKOFFICE_MOUNT}/organisations/{organisation_id}/shopping")
+}
+
+/// Where a shopper organisation finds what customers have paid for.
+pub fn page_orders(organisation_id: Uuid) -> String {
+    format!("{BACKOFFICE_MOUNT}/organisations/{organisation_id}/orders")
 }
 
 /// Open with a full page load. Afterwards the user lands on `next`.
@@ -267,8 +291,62 @@ pub fn abs_request_offers(request_id: Uuid) -> String {
     fill("", "", PATH_REQUEST_OFFERS, &[request_id])
 }
 
-pub fn abs_request_acceptance(request_id: Uuid) -> String {
-    fill("", "", PATH_REQUEST_ACCEPTANCE, &[request_id])
+pub fn abs_request_payments(request_id: Uuid) -> String {
+    fill("", "", PATH_REQUEST_PAYMENTS, &[request_id])
+}
+
+pub fn abs_payment_declaration(request_id: Uuid, payment_id: Uuid) -> String {
+    fill("", "", PATH_PAYMENT_DECLARATION, &[request_id, payment_id])
+}
+
+pub fn abs_payment_webhook(provider: PaymentProvider) -> String {
+    format!("{API_BASE}{WEBHOOKS_BASE}{}", PATH_PAYMENT_WEBHOOK.replace("{provider}", provider.as_ref()))
+}
+
+pub fn abs_stub_checkout(payment_id: Uuid) -> String {
+    fill("", "", PATH_STUB_CHECKOUT, &[payment_id])
+}
+
+pub fn abs_orders(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_ORDERS, &[organisation_id])
+}
+
+pub fn abs_order_confirmation(organisation_id: Uuid, request_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_ORDER_CONFIRMATION, &[organisation_id, request_id])
+}
+
+pub fn abs_order_unavailability(organisation_id: Uuid, request_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_ORDER_UNAVAILABILITY, &[organisation_id, request_id])
+}
+
+pub fn abs_order_purchase(organisation_id: Uuid, request_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_ORDER_PURCHASE, &[organisation_id, request_id])
+}
+
+/// Pages start at 0. `search` is a part of a request's reference: letters, digits and dashes.
+pub fn abs_admin_payments(search: &str, page: i64) -> String {
+    let search: String = search.chars().filter(|letter| letter.is_ascii_alphanumeric() || *letter == '-').collect();
+    format!("{ABS_ADMIN_PAYMENTS}?page={page}&search={search}")
+}
+
+pub fn abs_payment_receipt(payment_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_PAYMENT_RECEIPT, &[payment_id])
+}
+
+pub fn abs_payment_rejection(payment_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_PAYMENT_REJECTION, &[payment_id])
+}
+
+pub fn abs_order_price(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_ORDER_PRICE, &[request_id])
+}
+
+pub fn abs_payouts(status: PayoutStatus) -> String {
+    format!("{API_BASE}{ADMIN_BASE}{PATH_PAYOUTS}?status={}", status.as_ref())
+}
+
+pub fn abs_payout_sent(payout_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_PAYOUT_SENT, &[payout_id])
 }
 
 /// Open requests, for one store or one country if given.

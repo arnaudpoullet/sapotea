@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM requests r JOIN orders d ON d.request_id = r.id\n         WHERE d.shopper_id = $1 AND r.status IN ('paid', 'confirmed') ORDER BY r.id FOR UPDATE OF r",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "db86f339155109091fefaf70c79730f73a79562f2291d71b64a204750d2e028b"
+}

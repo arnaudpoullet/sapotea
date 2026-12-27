@@ -73,6 +73,7 @@
             "kind": {
               "Enum": [
                 "live",
+                "reserved",
                 "expired",
                 "withdrawn",
                 "accepted",

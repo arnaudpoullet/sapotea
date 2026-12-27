@@ -6,13 +6,17 @@ use crate::paths::{Page, QUERY_FROM};
 use common::client;
 use common::format::{duration, money};
 use common::model::auth::AuthUser;
-use common::model::enums::{DeliveryMode, RequestStatus, TransportMode};
+use common::model::enums::{DeliveryMode, PaymentStatus, RequestStatus, TransportMode};
 use common::model::error::ErrorCode;
-use common::model::offer::{AcceptOffer, OfferOption, ReceivedOffer};
+use common::model::offer::{OfferOption, ReceivedOffer};
+use common::model::payment::{Checkout, Declaration, OwnPayment, PaymentStarted, StartPayment};
 use common::model::phone::Phone;
 use common::model::request::{Address, Destination, DestinationOption, NewRequest, Position, Request, RequestHistory};
 use common::model::store::Store;
-use common::routes::{ABS_REQUESTS, ABS_STORES, abs_destinations, abs_request, abs_request_acceptance, abs_request_cancellation, abs_request_offers, abs_request_resubmission, page_request};
+use common::routes::{
+    ABS_REQUESTS, ABS_STORES, abs_destinations, abs_payment_declaration, abs_request, abs_request_cancellation, abs_request_offers, abs_request_payments, abs_request_resubmission, page_request,
+};
+use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::web_sys::js_sys::Date;
 use leptos_meta::Title;
@@ -40,7 +44,10 @@ fn status_name(locale: Locale, status: RequestStatus) -> &'static str {
         RequestStatus::Open => td_string!(locale, requests.open),
         RequestStatus::Expired => td_string!(locale, requests.expired),
         RequestStatus::Cancelled => td_string!(locale, requests.cancelled),
-        RequestStatus::AwaitingPayment => td_string!(locale, requests.awaiting_payment),
+        RequestStatus::Paid => td_string!(locale, requests.paid),
+        RequestStatus::Confirmed => td_string!(locale, requests.confirmed),
+        RequestStatus::Ordered => td_string!(locale, requests.ordered),
+        RequestStatus::Refunded => td_string!(locale, requests.refunded),
     }
 }
 
@@ -355,9 +362,10 @@ fn Locate(position: RwSignal<Option<Position>>) -> impl IntoView {
 pub fn RequestPage() -> impl IntoView {
     let parameters = use_params_map();
     let id = Memo::new(move |_| parameters.with(|parameters| parameters.get("id")).and_then(|id| id.parse::<Uuid>().ok()));
-    for_user(move |_| {
+    for_user(move |user| {
+        let phone = user.phone.map(|phone| phone.as_str().to_owned()).unwrap_or_default();
         move || match id.get() {
-            Some(id) => view! { <RequestDetail id/> }.into_any(),
+            Some(id) => view! { <RequestDetail id phone=phone.clone()/> }.into_any(),
             None => view! { <crate::NotFound/> }.into_any(),
         }
     })
@@ -368,15 +376,29 @@ async fn load_request(id: Uuid) -> Result<(RequestHistory, Vec<ReceivedOffer>), 
 }
 
 #[component]
-fn RequestDetail(id: Uuid) -> impl IntoView {
+fn RequestDetail(id: Uuid, phone: String) -> impl IntoView {
     let locale = expect_context::<Locale>();
     let state = FormState::new();
     let loaded = RwSignal::new(None::<(RequestHistory, Vec<ReceivedOffer>)>);
-    let refresh = move || state.run(load_request(id), move |fresh| loaded.set(Some(fresh)));
+    let started = RwSignal::new(None::<PaymentStarted>);
+    let payer_phone = RwSignal::new(phone);
+    let refresh = move || {
+        state.run(load_request(id), move |fresh| {
+            started.set(None);
+            loaded.set(Some(fresh));
+        });
+    };
     Effect::new(move |_| refresh());
     let navigate = use_navigate();
     let cancel = move |_| {
-        if window().confirm_with_message(td_string!(locale, requests.confirm_cancel)).unwrap_or(false) {
+        // They may have sent the money already.
+        let last = loaded.with_untracked(|loaded| loaded.as_ref().and_then(|(history, _)| history.payment.as_ref().map(|payment| payment.status)));
+        let question = match last {
+            Some(PaymentStatus::Declared) => td_string!(locale, requests.confirm_cancel_checking),
+            None if started.with_untracked(Option::is_none) => td_string!(locale, requests.confirm_cancel),
+            _ => td_string!(locale, requests.confirm_cancel_paid),
+        };
+        if window().confirm_with_message(question).unwrap_or(false) {
             state.run(async move { client::post_empty(&abs_request_cancellation(id), &()).await }, move |()| refresh());
         }
     };
@@ -392,17 +414,33 @@ fn RequestDetail(id: Uuid) -> impl IntoView {
         };
         state.run(call, move |path| navigate(&path, Default::default()));
     });
-    let accept = Callback::new(move |option_id: Uuid| {
-        state.run(async move { client::post_empty(&abs_request_acceptance(id), &AcceptOffer { option_id }).await }, move |()| refresh());
+    let pay = Callback::new(move |option_id: Uuid| {
+        let call = async move { client::post::<PaymentStarted>(&abs_request_payments(id), &StartPayment { option_id, locale: locale.into() }).await };
+        state.run(call, move |payment| match &payment.checkout {
+            Checkout::Redirect(url) => drop(window().location().set_href(url)),
+            Checkout::Transfer(_) => started.set(Some(payment)),
+        });
+    });
+    let declare = Callback::new(move |payment_id: Uuid| match Phone::parse(&payer_phone.get_untracked()) {
+        None => state.error.set(Some(ErrorCode::InvalidPhone)),
+        Some(payer_phone) => state.run(
+            async move { client::post_empty(&abs_payment_declaration(id, payment_id), &Declaration { payer_phone }).await },
+            move |()| refresh(),
+        ),
     });
     let content = move || {
-        let (RequestHistory { request, .. }, offers) = loaded.get()?;
+        let (RequestHistory { request, payment, .. }, offers) = loaded.get()?;
         let details = request.details;
         let status = request.status;
+        let checking = payment.as_ref().is_some_and(|payment| payment.status == PaymentStatus::Declared);
         let place = request.pickup_point.unwrap_or_else(|| match &details.destination {
             Destination::Home(address) => address.district.clone(),
             Destination::PickupPoint(_) => String::new(),
         });
+        let text = payment_text(locale, status, payment.as_ref()).map(|text| view! { <p role="status">{text}</p> });
+        let already_paid = payment
+            .filter(|payment| payment.declarable)
+            .map(|payment| view! { <Show when=move || started.with(Option::is_none)><AlreadyPaid id=payment.id payer_phone state declare/></Show> }.into_any());
         Some(view! {
             <Title text=details.product.clone()/>
             <h1 class="text-3xl">{details.product}</h1>
@@ -416,16 +454,26 @@ fn RequestDetail(id: Uuid) -> impl IntoView {
             </p>
             {(!details.variant.is_empty()).then(|| view! { <p>{details.variant}</p> })}
             <p>{request.city} ", " {place}</p>
+            {text}
+            {already_paid}
             {match status {
-                RequestStatus::Open => view! { <Offers offers state accept/> }.into_any(),
-                RequestStatus::AwaitingPayment => view! { <Chosen offers reference=request.reference/> }.into_any(),
-                RequestStatus::Expired if request.resubmitted_as.is_some() => view! {
+                RequestStatus::Open if checking => view! { <Chosen offers/> }.into_any(),
+                RequestStatus::Open => {
+                    let reference = request.reference.clone();
+                    let choose = move || match started.get() {
+                        Some(payment) => view! { <Transfer payment reference=reference.clone() payer_phone state declare back=Callback::new(move |()| started.set(None))/> }.into_any(),
+                        None => view! { <Offers offers=offers.clone() state pay/> }.into_any(),
+                    };
+                    choose.into_any()
+                }
+                RequestStatus::Paid | RequestStatus::Confirmed | RequestStatus::Ordered => view! { <Chosen offers/> }.into_any(),
+                RequestStatus::Expired | RequestStatus::Refunded if request.resubmitted_as.is_some() => view! {
                     <p><a class=LINK href=request.resubmitted_as.map(|id| page_request(locale.into(), id))>{td_string!(locale, requests.resubmitted)}</a></p>
                 }.into_any(),
-                RequestStatus::Expired => view! { <button class=format!("{BUTTON} self-start") on:click=move |_| again.run(())>{td_string!(locale, requests.again)}</button> }.into_any(),
+                RequestStatus::Expired | RequestStatus::Refunded => view! { <button class=format!("{BUTTON} self-start") on:click=move |_| again.run(())>{td_string!(locale, requests.again)}</button> }.into_any(),
                 RequestStatus::Cancelled => ().into_any(),
             }}
-            {matches!(status, RequestStatus::Open | RequestStatus::AwaitingPayment)
+            {(status == RequestStatus::Open)
                 .then(|| view! { <button class="self-start underline" on:click=cancel>{td_string!(locale, requests.cancel)}</button> })}
         })
     };
@@ -460,7 +508,7 @@ fn OptionLine(option: OfferOption) -> impl IntoView {
 }
 
 #[component]
-fn Offers(offers: Vec<ReceivedOffer>, state: FormState, accept: Callback<Uuid>) -> impl IntoView {
+fn Offers(offers: Vec<ReceivedOffer>, state: FormState, pay: Callback<Uuid>) -> impl IntoView {
     let locale = expect_context::<Locale>();
     let chosen = RwSignal::new(None::<Uuid>);
     let choice = move |option: OfferOption| {
@@ -473,7 +521,7 @@ fn Offers(offers: Vec<ReceivedOffer>, state: FormState, accept: Callback<Uuid>) 
                     <span class="flex w-full flex-col gap-2">
                         {td_string!(locale, requests.confirm_hint)}
                         <span class="flex gap-4">
-                            <button class=BUTTON disabled=move || state.pending.get() on:click=move |_| accept.run(id)>{td_string!(locale, requests.confirm)}</button>
+                            <button class=BUTTON disabled=move || state.pending.get() on:click=move |_| pay.run(id)>{td_string!(locale, requests.confirm)}</button>
                             <button on:click=move |_| chosen.set(None)>{td_string!(locale, requests.back)}</button>
                         </span>
                     </span>
@@ -502,15 +550,79 @@ fn Offers(offers: Vec<ReceivedOffer>, state: FormState, accept: Callback<Uuid>) 
     }
 }
 
+/// What became of the money, in the customer's words.
+fn payment_text(locale: Locale, status: RequestStatus, payment: Option<&OwnPayment>) -> Option<&'static str> {
+    let payment = payment?;
+    let refund = if payment.refund_sent {
+        td_string!(locale, requests.refund_sent)
+    } else {
+        td_string!(locale, requests.refund_due)
+    };
+    match (payment.status, status) {
+        (PaymentStatus::Started, _) => None,
+        (PaymentStatus::Declared, _) => Some(td_string!(locale, requests.checking)),
+        (PaymentStatus::Rejected, _) => Some(td_string!(locale, requests.missing)),
+        (PaymentStatus::Cancelled, _) if payment.declarable => None,
+        (PaymentStatus::Cancelled, _) => Some(td_string!(locale, requests.lost)),
+        (PaymentStatus::Accepted, RequestStatus::Refunded) | (PaymentStatus::Refunded, _) => Some(refund),
+        (PaymentStatus::Accepted, RequestStatus::Ordered) => Some(td_string!(locale, requests.bought_hint)),
+        (PaymentStatus::Accepted, _) => Some(td_string!(locale, requests.pay_hint)),
+    }
+}
+
+/// Where to send the money, and "I have paid".
 #[component]
-fn Chosen(offers: Vec<ReceivedOffer>, reference: String) -> impl IntoView {
+fn Transfer(payment: PaymentStarted, reference: String, payer_phone: RwSignal<String>, state: FormState, declare: Callback<Uuid>, back: Callback<()>) -> impl IntoView {
     let locale = expect_context::<Locale>();
+    let id = payment.payment_id;
+    let Checkout::Transfer(accounts) = payment.checkout else { return ().into_any() };
+    let submit = move |event: SubmitEvent| {
+        event.prevent_default();
+        declare.run(id);
+    };
+    view! {
+        <form method="post" class=CARD on:submit=submit>
+            <h2 class="text-xl">{td_string!(locale, requests.pay)}</h2>
+            <strong class="text-2xl">{money(payment.total, &payment.currency)}</strong>
+            <p>{td_string!(locale, requests.transfer_hint)}</p>
+            <ul>{accounts.into_iter().map(|account| view! { <li>{account.name} ": " <strong>{account.number.as_str().to_owned()}</strong></li> }).collect_view()}</ul>
+            <p>{td_string!(locale, requests.reference)} " " <strong>{reference}</strong></p>
+            <p>{td_string!(locale, requests.exact_hint)}</p>
+            <Field label=td_string!(locale, requests.payer_phone).to_owned() kind="tel" autocomplete="tel" value=payer_phone/>
+            <div class="flex gap-4">
+                <button class=BUTTON disabled=move || state.pending.get()>{td_string!(locale, requests.i_paid)}</button>
+                <button type="button" on:click=move |_| back.run(())>{td_string!(locale, requests.back)}</button>
+            </div>
+        </form>
+    }
+    .into_any()
+}
+
+/// "I have paid", for someone who left the page, or whose payment was not found. The offer may be gone.
+#[component]
+fn AlreadyPaid(id: Uuid, payer_phone: RwSignal<String>, state: FormState, declare: Callback<Uuid>) -> impl IntoView {
+    let locale = expect_context::<Locale>();
+    let submit = move |event: SubmitEvent| {
+        event.prevent_default();
+        declare.run(id);
+    };
+    view! {
+        <details>
+            <summary>{td_string!(locale, requests.already_paid)}</summary>
+            <form method="post" class=CARD on:submit=submit>
+                <p>{td_string!(locale, requests.already_paid_hint)}</p>
+                <Field label=td_string!(locale, requests.payer_phone).to_owned() kind="tel" autocomplete="tel" value=payer_phone/>
+                <button class=format!("{BUTTON} self-start") disabled=move || state.pending.get()>{td_string!(locale, requests.i_paid)}</button>
+            </form>
+        </details>
+    }
+}
+
+/// The option that the customer paid, or says they did.
+#[component]
+fn Chosen(offers: Vec<ReceivedOffer>) -> impl IntoView {
     let option = offers
         .into_iter()
         .find_map(|offer| offer.options.into_iter().find(|option| Some(option.id) == offer.accepted_option_id));
-    view! {
-        {option.map(|option| view! { <div class="flex flex-wrap items-center gap-4 rounded border border-ink/30 p-4"><OptionLine option/></div> })}
-        <p>{td_string!(locale, requests.pay_hint)}</p>
-        <p>{td_string!(locale, requests.reference)} " " <strong>{reference}</strong></p>
-    }
+    option.map(|option| view! { <div class="flex flex-wrap items-center gap-4 rounded border border-ink/30 p-4"><OptionLine option/></div> })
 }

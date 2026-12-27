@@ -8,36 +8,71 @@ use crate::services::Services;
 use common::dal::outbox::NewEmail;
 use common::dal::{shoppers, users};
 use common::model::enums::Locale;
-use common::routes::{BACKOFFICE_MOUNT, page_request, page_shopping};
+use common::routes::{BACKOFFICE_MOUNT, page_orders, page_request, page_shopping};
 use rust_i18n::t;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 #[derive(Debug, Clone)]
 pub enum Notification {
-    /// To a customer.
+    // To a customer.
     OfferReceived {
         request_id: Uuid,
         product: String,
     },
-    /// To the shopper who made it.
+    /// The offer is accepted.
+    PaymentReceived {
+        request_id: Uuid,
+        product: String,
+    },
+    /// An admin found no money.
+    PaymentMissing {
+        request_id: Uuid,
+        product: String,
+    },
+    /// It came too late, was not the right amount, or has nothing left to pay.
+    PaymentRefunded {
+        request_id: Uuid,
+        product: String,
+    },
+    /// The shopper left while an admin was looking for the payment.
+    OfferLost {
+        request_id: Uuid,
+        product: String,
+    },
+    /// The shopper bought the goods.
+    OrderPlaced {
+        request_id: Uuid,
+        product: String,
+    },
+    /// The shopper did not buy the goods.
+    RequestRefunded {
+        request_id: Uuid,
+        product: String,
+    },
+    RefundSent {
+        request_id: Uuid,
+        product: String,
+    },
+    RequestExpired {
+        request_id: Uuid,
+        product: String,
+    },
+    // To every member of a shopper organisation.
+    /// The customer has paid.
     OfferAccepted {
         shopper_id: Uuid,
         product: String,
+        /// To confirm and to buy.
+        hours: i32,
     },
-    /// To the shopper whose offer was accepted.
-    OfferCancelled {
+    /// The goods must not be bought any more.
+    OrderLost {
         shopper_id: Uuid,
         product: String,
     },
-    /// To a customer whose shopper is no longer available.
-    RequestReopened {
-        request_id: Uuid,
-        product: String,
-    },
-    /// To a customer.
-    RequestExpired {
-        request_id: Uuid,
+    AdvanceSent {
+        shopper_id: Uuid,
         product: String,
     },
     ShopperApproved {
@@ -52,10 +87,17 @@ impl Notification {
     fn name(&self) -> &'static str {
         match self {
             Self::OfferReceived { .. } => "offer_received",
-            Self::OfferAccepted { .. } => "offer_accepted",
-            Self::OfferCancelled { .. } => "offer_cancelled",
-            Self::RequestReopened { .. } => "request_reopened",
+            Self::PaymentReceived { .. } => "payment_received",
+            Self::PaymentMissing { .. } => "payment_missing",
+            Self::PaymentRefunded { .. } => "payment_refunded",
+            Self::OfferLost { .. } => "offer_lost",
+            Self::OrderPlaced { .. } => "order_placed",
+            Self::RequestRefunded { .. } => "request_refunded",
+            Self::RefundSent { .. } => "refund_sent",
             Self::RequestExpired { .. } => "request_expired",
+            Self::OfferAccepted { .. } => "offer_accepted",
+            Self::OrderLost { .. } => "order_lost",
+            Self::AdvanceSent { .. } => "advance_sent",
             Self::ShopperApproved { .. } => "shopper_approved",
             Self::ShopperRejected => "shopper_rejected",
             Self::ShopperSuspended => "shopper_suspended",
@@ -65,18 +107,45 @@ impl Notification {
     fn product(&self) -> Option<&str> {
         match self {
             Self::OfferReceived { product, .. }
+            | Self::PaymentReceived { product, .. }
+            | Self::PaymentMissing { product, .. }
+            | Self::PaymentRefunded { product, .. }
+            | Self::OfferLost { product, .. }
+            | Self::OrderPlaced { product, .. }
+            | Self::RequestRefunded { product, .. }
+            | Self::RefundSent { product, .. }
+            | Self::RequestExpired { product, .. }
             | Self::OfferAccepted { product, .. }
-            | Self::OfferCancelled { product, .. }
-            | Self::RequestReopened { product, .. }
-            | Self::RequestExpired { product, .. } => Some(product),
+            | Self::OrderLost { product, .. }
+            | Self::AdvanceSent { product, .. } => Some(product),
             Self::ShopperApproved { .. } | Self::ShopperRejected | Self::ShopperSuspended => None,
         }
     }
 
+    /// What Meta puts in the template.
+    fn parameters(&self) -> Vec<String> {
+        // Meta refuses line breaks and repeated spaces.
+        let product = self.product().map(|product| product.split_whitespace().collect::<Vec<_>>().join(" "));
+        product.into_iter().chain(self.hours().map(|hours| hours.to_string())).collect()
+    }
+
+    fn hours(&self) -> Option<i32> {
+        if let Self::OfferAccepted { hours, .. } = self { Some(*hours) } else { None }
+    }
+
     fn path(&self, locale: Locale) -> String {
         match self {
-            Self::OfferReceived { request_id, .. } | Self::RequestReopened { request_id, .. } | Self::RequestExpired { request_id, .. } => page_request(locale, *request_id),
-            Self::OfferAccepted { shopper_id: id, .. } | Self::OfferCancelled { shopper_id: id, .. } | Self::ShopperApproved { organisation_id: id } => page_shopping(*id),
+            Self::OfferReceived { request_id, .. }
+            | Self::PaymentReceived { request_id, .. }
+            | Self::PaymentMissing { request_id, .. }
+            | Self::PaymentRefunded { request_id, .. }
+            | Self::OfferLost { request_id, .. }
+            | Self::OrderPlaced { request_id, .. }
+            | Self::RequestRefunded { request_id, .. }
+            | Self::RefundSent { request_id, .. }
+            | Self::RequestExpired { request_id, .. } => page_request(locale, *request_id),
+            Self::OfferAccepted { shopper_id, .. } | Self::OrderLost { shopper_id, .. } | Self::AdvanceSent { shopper_id, .. } => page_orders(*shopper_id),
+            Self::ShopperApproved { organisation_id } => page_shopping(*organisation_id),
             Self::ShopperRejected | Self::ShopperSuspended => format!("{BACKOFFICE_MOUNT}/"),
         }
     }
@@ -87,7 +156,7 @@ impl Notification {
         let link = format!("{base_url}{}", self.path(locale));
         let (locale, product) = (locale.as_ref(), self.product().unwrap_or_default());
         let subject = t!(&key("subject"), locale = locale, product = product);
-        let body = t!(&key("body"), locale = locale, name = name, product = product, link = link);
+        let body = t!(&key("body"), locale = locale, name = name, product = product, link = link, hours = self.hours().unwrap_or_default());
         (subject.into(), body.into())
     }
 }
@@ -98,8 +167,7 @@ pub async fn queue(services: &Services, connection: &mut PgConnection, user_id: 
     let contact = users::contact(&mut *connection, user_id).await.map_err(|error| fail!("notifications.contact", error, %user_id))?;
     let Some(contact) = contact else { return Ok(()) };
     let (subject, body) = notification.email(&services.base_url, &contact.first_name, contact.locale);
-    // Meta refuses line breaks and repeated spaces.
-    let parameters: Vec<String> = notification.product().map(|product| product.split_whitespace().collect::<Vec<_>>().join(" ")).into_iter().collect();
+    let parameters = notification.parameters();
     let email = NewEmail {
         user_id: Some(user_id),
         template: Some(notification.name()),
@@ -131,10 +199,21 @@ mod tests {
         let shopper_id = request_id;
         for notification in [
             Notification::OfferReceived { request_id, product: product.clone() },
-            Notification::OfferAccepted { shopper_id, product: product.clone() },
-            Notification::OfferCancelled { shopper_id, product: product.clone() },
-            Notification::RequestReopened { request_id, product: product.clone() },
-            Notification::RequestExpired { request_id, product },
+            Notification::PaymentReceived { request_id, product: product.clone() },
+            Notification::PaymentMissing { request_id, product: product.clone() },
+            Notification::PaymentRefunded { request_id, product: product.clone() },
+            Notification::OfferLost { request_id, product: product.clone() },
+            Notification::OrderPlaced { request_id, product: product.clone() },
+            Notification::RequestRefunded { request_id, product: product.clone() },
+            Notification::RefundSent { request_id, product: product.clone() },
+            Notification::RequestExpired { request_id, product: product.clone() },
+            Notification::OfferAccepted {
+                shopper_id,
+                product: product.clone(),
+                hours: 12,
+            },
+            Notification::OrderLost { shopper_id, product: product.clone() },
+            Notification::AdvanceSent { shopper_id, product: product.clone() },
             Notification::ShopperApproved { organisation_id: shopper_id },
             Notification::ShopperRejected,
             Notification::ShopperSuspended,

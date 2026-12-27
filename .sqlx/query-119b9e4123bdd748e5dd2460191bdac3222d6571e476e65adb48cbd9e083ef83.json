@@ -1,0 +1,113 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payouts p SET status = 'sent', sent_at = now(), sent_by = $3, reference = $4,\n                  amount = $2, euros = CASE WHEN p.kind = 'advance' THEN $2 ELSE p.euros END\n           FROM requests r\n           WHERE p.id = $1 AND r.id = p.request_id AND ((p.status = 'due' AND p.amount = $2) OR (p.status <> 'sent' AND p.kind = 'advance'))\n           RETURNING p.request_id, p.kind AS \"kind: PayoutKind\", p.shopper_id, p.euros, r.customer_id, r.reference, r.product",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: PayoutKind",
+        "type_info": {
+          "Custom": {
+            "name": "payout_kind",
+            "kind": {
+              "Enum": [
+                "advance",
+                "refund"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "shopper_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "shopper_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "euros",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "euros"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "customer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "customer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "product",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "product"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Numeric",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "119b9e4123bdd748e5dd2460191bdac3222d6571e476e65adb48cbd9e083ef83"
+}

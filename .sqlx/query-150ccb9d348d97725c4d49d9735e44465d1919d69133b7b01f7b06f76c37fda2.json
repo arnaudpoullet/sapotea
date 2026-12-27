@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payouts (id, request_id, kind, status, payment_id, amount, currency, euros)\n         SELECT $1, p.request_id, 'refund', 'due', p.id, p.received, x.currency, p.received_euros\n         FROM payments p JOIN offer_options x ON x.id = p.option_id WHERE p.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "150ccb9d348d97725c4d49d9735e44465d1919d69133b7b01f7b06f76c37fda2"
+}

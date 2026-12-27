@@ -2,6 +2,8 @@
 
 use super::enums::{DeliveryMode, OfferStatus, RequestStatus};
 use super::offer::OfferOption;
+use super::order::AdminOrder;
+use super::payment::OwnPayment;
 use super::phone::Phone;
 use super::places::City;
 use super::validation::{is_valid_name, is_valid_text};
@@ -105,6 +107,8 @@ pub struct RequestHistory {
     pub request: Request,
     /// Oldest first.
     pub events: Vec<RequestEvent>,
+    /// The last one that they say they made.
+    pub payment: Option<OwnPayment>,
 }
 
 /// A request as shoppers see it: nothing that tells who the customer is.
@@ -150,6 +154,7 @@ pub struct AdminRequestDetail {
     /// Newest first.
     pub offers: Vec<AdminOffer>,
     pub accepted_option_id: Option<Uuid>,
+    pub order: Option<AdminOrder>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

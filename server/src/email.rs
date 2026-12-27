@@ -27,6 +27,8 @@ pub struct Email {
 pub struct Smtp {
     transport: AsyncSmtpTransport<Tokio1Executor>,
     from: Mailbox,
+    /// Whoever answers an email writes to support.
+    reply_to: Option<Mailbox>,
 }
 
 #[derive(Clone)]
@@ -93,6 +95,19 @@ impl From<lettre::transport::smtp::Error> for SendError {
     }
 }
 
+/// Receives answers to our emails, and what people write to us on WhatsApp.
+pub fn support_email() -> Option<String> {
+    env::var("SUPPORT_EMAIL").ok().filter(|address| is_valid_email(address))
+}
+
+fn reply_to() -> Option<Mailbox> {
+    let address = support_email().and_then(|address| address.parse().ok());
+    if address.is_none() {
+        tracing::warn!(action = "email.configure", "SUPPORT_EMAIL has no valid address: answers go to SES_FROM_EMAIL");
+    }
+    address
+}
+
 fn smtp_from_env() -> Result<Mailer, Box<dyn Error>> {
     let var = |name: &str| env::var(name).map_err(|_| format!("{name} is not set"));
     let credentials = Credentials::new(var("SES_ACCESS_KEY_ID")?, var("SES_SECRET_ACCESS_KEY")?);
@@ -100,23 +115,30 @@ fn smtp_from_env() -> Result<Mailer, Box<dyn Error>> {
     Ok(Mailer::Smtp(Arc::new(Smtp {
         transport,
         from: var("SES_FROM_EMAIL")?.parse()?,
+        reply_to: reply_to(),
     })))
 }
 
 async fn send_smtp(smtp: &Smtp, email: Email) -> Result<(), SendError> {
+    smtp.transport.send(message(smtp.from.clone(), smtp.reply_to.clone(), email)?).await?;
+    Ok(())
+}
+
+fn message(from: Mailbox, reply_to: Option<Mailbox>, email: Email) -> Result<Message, SendError> {
     let unusable = |reason: &str| SendError {
         retryable: false,
         reason: reason.into(),
     };
-    let message = Message::builder()
-        .from(smtp.from.clone())
+    let mut builder = Message::builder().from(from);
+    if let Some(reply_to) = reply_to {
+        builder = builder.reply_to(reply_to);
+    }
+    builder
         .to(email.to.parse().map_err(|_| unusable("invalid address"))?)
         .subject(email.subject)
         .header(ContentType::TEXT_PLAIN)
         .body(email.body)
-        .map_err(|_| unusable("invalid message"))?;
-    smtp.transport.send(message).await?;
-    Ok(())
+        .map_err(|_| unusable("invalid message"))
 }
 
 pub fn confirmation(to: &str, name: &str, link: &str, locale: Locale) -> Email {
@@ -189,6 +211,14 @@ pub fn checked_email(email: &str) -> Result<&str, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answers_go_to_support() {
+        let email = password_reset("ada@example.com", "Ada", "https://x", Locale::En);
+        let sent = message("no-reply@example.com".parse().unwrap(), "support@example.com".parse().ok(), email).unwrap();
+        let headers = String::from_utf8(sent.formatted()).unwrap();
+        assert!(headers.contains("From: no-reply@example.com\r\n") && headers.contains("Reply-To: support@example.com\r\n"), "{headers}");
+    }
 
     #[test]
     fn emails_are_translated_and_filled_in() {

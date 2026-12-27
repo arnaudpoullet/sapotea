@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE offers n SET status = 'closed' FROM offers o\n         WHERE o.id = $1 AND o.status = 'expired' AND n.request_id = o.request_id AND n.shopper_id = o.shopper_id AND n.status = 'live'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "832f057b85ef0a14306ecb2d95745e638402ebadf416ad8e6f054b61fa0c0f5e"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO orders (request_id, shopper_id, deadline, commission_bps, advance_bps, price_tolerance_bps)\n         SELECT $1, $2, now() + make_interval(hours => order_deadline_hours), commission_bps, advance_bps, price_tolerance_bps FROM settings\n         RETURNING round(extract(epoch FROM deadline - now()) / 3600)::int AS \"hours!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hours!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8eb9634b8ffc46c732ca3272bf7446878cab5d0cbd0cf55f61ee50ebffd87f8e"
+}

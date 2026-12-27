@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT extract(epoch FROM d.deadline)::bigint AS \"deadline!\", d.item_price, d.verified_price, d.store_reference,\n                  a.euros AS \"advance?\", a.status AS \"advance_status?: PayoutStatus\"\n           FROM orders d LEFT JOIN payouts a ON a.request_id = d.request_id AND a.kind = 'advance' WHERE d.request_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deadline!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "item_price",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "item_price"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "verified_price",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "verified_price"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "store_reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "store_reference"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "advance?",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "euros"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "advance_status?: PayoutStatus",
+        "type_info": {
+          "Custom": {
+            "name": "payout_status",
+            "kind": {
+              "Enum": [
+                "due",
+                "sent",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "1e7d04884f1dcf9afc05bcb4633c2b5e4b9848c925eb089f6ec6e390b4d88924"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payouts SET amount = $2, euros = $2 WHERE request_id = $1 AND kind = 'advance' AND status = 'due'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70e750175e74709bc1edde2d8713a39448706b3a6b98c091c410d741920a40a2"
+}

@@ -62,13 +62,13 @@
 - A carrier's delay has two parts, which are added: the transport, in its rate card for each of air and sea, and the delivery from the arrival in the country, in its delivery zone.
 - Prices come from `RateCardDetails::quote`. Only an admin changes them. The first rule that fits a parcel wins, and without one the carrier is not offered.
 - An offer stores one price per carrier and transport mode, with the exchange rate and the rule used. Later changes to a rate card never alter it.
-- Lock the request's row before changing the request or any of its offers (`offers::lock_target`, `requests::lock`). Accepting, withdrawing, cancelling and expiring then never cross.
-- An offer below the items' cost is refused. An option whose carrier stopped, no longer delivers in that city and mode, or lost the pickup point can no longer be accepted, and is hidden. A rate card that ends does not matter: the offer keeps its price for its 24 hours.
+- Lock the request's row before changing the request or any of its offers (`offers::lock_target`, `requests::lock`). Paying, withdrawing, cancelling and expiring then never cross.
+- An offer below the items' cost is refused. An option whose carrier stopped, no longer delivers in that city and mode, or lost the pickup point can no longer be paid, and is hidden. A rate card that ends does not matter: the offer keeps its price for its 24 hours.
 - A shopper is an organisation of kind `shopper`, with an owner and associates. Its offers belong to it, and `created_by` tells admins which member made one. Shopper routes are nested in the organisation, behind `require_shopper`. Customers see the organisation's name, which is unique among shoppers. The back-office doesn't show how to change it or add members yet, but the server supports members.
-- A suspended account is told nothing (`notifications::queue` skips it), and shoppers don't see its open requests. Those that wait for payment are cancelled. Accepting an invitation locks the account first, so that nobody joins while being suspended.
+- A suspended account is told nothing (`notifications::queue` skips it), and shoppers don't see its open requests. Payments they had not finished are cancelled. Accepting an invitation locks the account first, so that nobody joins while being suspended.
 - Read ids with `Ids` and query strings with `Params`: Axum's own extractors answer with the parser's message.
-- Offers are withdrawn when a shopper is suspended, or when its last active member is suspended or removed. A request that waited for the payment of one opens again, or expires if its time is over.
-- Making or accepting an offer locks the request, then the shopper's row (`FOR SHARE`). A change that can stop a shopper locks that row first (`shoppers::lock`), then checks `active_members` in another statement. Keep that order.
+- Offers are withdrawn when a shopper is suspended, or when its last active member is suspended or removed. What the shopper was paid for but had not bought is refunded: see [Payments](payments.md).
+- Making or paying an offer locks the request, then the shopper's row (`FOR SHARE`). A change that can stop a shopper locks that row first (`shoppers::lock`), then checks `active_members` in another statement. Keep that order.
 - A city is available for a store when an active carrier delivers there and has a rate card valid now from the store's country. A customer has at most `max_open_requests` open requests: `requests::has_room` locks the customer before counting.
 - A request expires when its time is over and its last offer is no longer live. Check the times in SQL as well as the statuses, because the task that changes statuses runs every 5 minutes.
 - A shopper never sees the customer's name, address, phone or reference. A customer sees the shopper organisation's name, and never the item's price or the payout.
@@ -77,7 +77,7 @@
 
 ## Email
 
-- Send over SMTP with `lettre` (rustls, STARTTLS, port 587), through AWS SES.
+- Send over SMTP with `lettre` (rustls, STARTTLS, port 587), through AWS SES. Answers go to `SUPPORT_EMAIL`.
 - Translate with `rust_i18n` from `server/locales/{fr,en}.json`, with French as the fallback. This is separate from the front-end translations.
 - Pass the recipient's stored `Locale` to every send function. Never infer it from the request URL.
 - Build links from `BASE_URL`. Use plain-text bodies by default.

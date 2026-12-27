@@ -1,4 +1,4 @@
-CREATE TYPE request_status AS ENUM ('open', 'expired', 'cancelled', 'awaiting_payment');
+CREATE TYPE request_status AS ENUM ('open', 'expired', 'cancelled', 'paid', 'confirmed', 'ordered', 'refunded');
 
 CREATE TABLE stores (
     id UUID PRIMARY KEY,

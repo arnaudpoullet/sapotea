@@ -27,8 +27,11 @@ pub struct Target {
 /// Locks the request until the transaction ends. Every change to an offer does this first, so
 /// that two of them never cross.
 pub async fn lock_target(connection: &mut PgConnection, request_id: Uuid) -> Result<Option<Target>, sqlx::Error> {
+    sqlx::query!("SELECT id FROM requests WHERE id = $1 FOR UPDATE", request_id).fetch_optional(&mut *connection).await?;
+    // A statement of its own: it must see what happened while the lock was awaited.
     let row = sqlx::query!(
-        r#"SELECT r.customer_id, r.product, r.quantity, r.status = 'open' AND r.open_until > now() AND u.suspended_at IS NULL AS "open!", s.country AS origin, c.country AS destination, r.city_id,
+        r#"SELECT r.customer_id, r.product, r.quantity, r.status = 'open' AND r.open_until > now() AND u.suspended_at IS NULL
+                      AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND o.status = 'reserved') AS "open!", s.country AS origin, c.country AS destination, r.city_id,
                   r.delivery_mode AS "delivery_mode: DeliveryMode", r.pickup_point_id, m.code, m.decimals, m.per_euro
            FROM requests r
            JOIN users u ON u.id = r.customer_id
@@ -36,7 +39,7 @@ pub async fn lock_target(connection: &mut PgConnection, request_id: Uuid) -> Res
            JOIN cities c ON c.id = r.city_id
            JOIN countries d ON d.code = c.country
            JOIN currencies m ON m.code = d.currency
-           WHERE r.id = $1 FOR UPDATE OF r"#,
+           WHERE r.id = $1"#,
         request_id
     )
     .fetch_optional(connection)
@@ -80,7 +83,7 @@ pub async fn may_offer(connection: &mut PgConnection, request_id: Uuid, shopper_
 }
 
 /// Waits for whoever is suspending the shopper, or makes them wait for us. Always after the request.
-async fn lock_shopper(connection: &mut PgConnection, shopper_id: Uuid) -> Result<(), sqlx::Error> {
+pub(super) async fn lock_shopper(connection: &mut PgConnection, shopper_id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!("SELECT organisation_id FROM shoppers WHERE organisation_id = $1 FOR SHARE", shopper_id)
         .fetch_optional(connection)
         .await?;
@@ -99,7 +102,7 @@ pub async fn create(connection: &mut PgConnection, id: Uuid, request_id: Uuid, s
     let result = sqlx::query!(
         "INSERT INTO offers (id, request_id, shopper_id, created_by, status, currency, price, item_price, goods_type_id, package_size_id, weight_g, expires_at)
          SELECT $1, $2, $3, $4, 'live', $5, $6, $7, $8, $9, $10, now() + make_interval(hours => offer_valid_hours) FROM settings
-         ON CONFLICT (request_id, shopper_id) WHERE status = 'live' DO NOTHING",
+         ON CONFLICT (request_id, shopper_id) WHERE status IN ('live', 'reserved') DO NOTHING",
         id,
         request_id,
         shopper_id,
@@ -158,20 +161,14 @@ pub async fn add_option(executor: impl PgExecutor<'_>, offer_id: Uuid, option: &
 
 /// The options of every offer for a request, by offer. Preferred carriers come first, then lower prices.
 /// `valid_only` leaves out carriers that stopped, or no longer deliver there, except for the option
-/// that the customer has accepted.
+/// that the customer has paid, or says they have.
 async fn options(executor: impl PgExecutor<'_>, request_id: Uuid, valid_only: bool) -> Result<HashMap<Uuid, Vec<OfferOption>>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT p.offer_id, p.id, g.name AS carrier, g.preferred, p.mode AS "mode: TransportMode", p.total_euros, p.total, p.currency,
                   p.lead_days_min, p.lead_days_max
            FROM offer_options p JOIN offers o ON o.id = p.offer_id JOIN organisations g ON g.id = p.organisation_id JOIN requests r ON r.id = o.request_id
-           WHERE r.id = $1 AND (NOT $2 OR p.id = r.accepted_option_id OR (
-               g.activated_at IS NOT NULL
-               AND EXISTS (SELECT 1 FROM delivery_zones z WHERE z.organisation_id = g.id AND z.city_id = r.city_id AND z.mode = r.delivery_mode)
-               AND (r.pickup_point_id IS NULL OR EXISTS (
-                   SELECT 1 FROM carrier_sites c JOIN sites s ON s.id = c.site_id
-                   WHERE c.organisation_id = g.id AND s.id = r.pickup_point_id AND s.status = 'active'
-               ))
-           ))
+           WHERE r.id = $1 AND (NOT $2 OR p.id = r.accepted_option_id OR p.id IN (SELECT v.id FROM served_offer_options v)
+                                OR p.id IN (SELECT m.option_id FROM payments m WHERE m.request_id = r.id AND m.status = 'declared'))
            ORDER BY g.preferred DESC, p.total_euros, p.id"#,
         request_id,
         valid_only,
@@ -195,14 +192,17 @@ async fn options(executor: impl PgExecutor<'_>, request_id: Uuid, valid_only: bo
     Ok(options)
 }
 
-/// What the customer may accept, or has accepted. Oldest first.
+/// What the customer may pay, has paid, or says they have. Oldest first.
 pub async fn received(connection: &mut PgConnection, request_id: Uuid) -> Result<Vec<ReceivedOffer>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT o.id, g.name AS shopper, extract(epoch FROM o.expires_at)::bigint AS "expires_at!",
-                  CASE WHEN o.status = 'accepted' THEN r.accepted_option_id END AS accepted_option_id
+                  CASE o.status
+                      WHEN 'accepted' THEN r.accepted_option_id
+                      WHEN 'reserved' THEN (SELECT m.option_id FROM payments m WHERE m.request_id = r.id AND m.status = 'declared')
+                  END AS accepted_option_id
            FROM offers o JOIN requests r ON r.id = o.request_id JOIN organisations g ON g.id = o.shopper_id JOIN shoppers s ON s.organisation_id = g.id
            WHERE o.request_id = $1
-             AND (o.status = 'accepted' OR (r.status = 'open' AND o.status = 'live' AND o.expires_at > now() AND s.status = 'approved'))
+             AND (o.status IN ('accepted', 'reserved') OR (r.status = 'open' AND o.status = 'live' AND o.expires_at > now() AND s.status = 'approved'))
            ORDER BY o.created_at, o.id"#,
         request_id
     )
@@ -220,97 +220,98 @@ pub async fn received(connection: &mut PgConnection, request_id: Uuid) -> Result
     Ok(offers.filter(|offer| !offer.options.is_empty()).collect())
 }
 
-/// Call with the request locked and open. Accepts the offer behind this option, and closes the
-/// others. Returns its shopper, or `None` if it can no longer be accepted.
-pub async fn accept(connection: &mut PgConnection, request_id: Uuid, option_id: Uuid) -> Result<Option<Uuid>, sqlx::Error> {
+/// Whether the customer may start to pay this option now. Call with the request locked and open. Keeps
+/// the shopper as they are until the transaction ends.
+pub async fn is_payable(connection: &mut PgConnection, request_id: Uuid, option_id: Uuid) -> Result<bool, sqlx::Error> {
     let shopper_id = sqlx::query_scalar!("SELECT o.shopper_id FROM offers o JOIN offer_options p ON p.offer_id = o.id WHERE p.id = $1", option_id)
         .fetch_optional(&mut *connection)
         .await?;
-    let Some(shopper_id) = shopper_id else { return Ok(None) };
+    let Some(shopper_id) = shopper_id else { return Ok(false) };
     lock_shopper(connection, shopper_id).await?;
-    let valid = options(&mut *connection, request_id, true).await?;
-    if !valid.values().flatten().any(|option| option.id == option_id) {
-        return Ok(None);
-    }
-    let accepted = sqlx::query!(
-        "UPDATE offers o SET status = 'accepted'
-         FROM offer_options p, shoppers s
-         WHERE p.id = $2 AND p.offer_id = o.id AND s.organisation_id = o.shopper_id
-           AND o.request_id = $1 AND o.status = 'live' AND o.expires_at > now() AND s.status = 'approved'
-         RETURNING o.shopper_id",
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM served_offer_options v JOIN offer_options p ON p.id = v.id JOIN offers o ON o.id = p.offer_id JOIN shoppers s ON s.organisation_id = o.shopper_id
+               WHERE v.id = $2 AND o.request_id = $1 AND o.status = 'live' AND o.expires_at > now() AND s.status = 'approved'
+           ) AS "payable!""#,
         request_id,
         option_id,
     )
-    .fetch_optional(&mut *connection)
-    .await?;
-    let Some(accepted) = accepted else { return Ok(None) };
-    sqlx::query!("UPDATE requests SET accepted_option_id = $2 WHERE id = $1", request_id, option_id)
-        .execute(&mut *connection)
-        .await?;
-    sqlx::query!("UPDATE offers SET status = 'closed' WHERE request_id = $1 AND status = 'live'", request_id)
-        .execute(connection)
-        .await?;
-    Ok(Some(accepted.shopper_id))
+    .fetch_one(connection)
+    .await
 }
 
-/// A request that lost its accepted offer.
-pub struct Reopened {
+/// Keeps an offer while an admin looks for its payment, even if its time is over: the customer may have
+/// paid before. An offer that the shopper made since then closes. Returns `false` if the offer is gone.
+/// Call with the request locked and open.
+pub async fn reserve(connection: &mut PgConnection, offer_id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE offers n SET status = 'closed' FROM offers o
+         WHERE o.id = $1 AND o.status = 'expired' AND n.request_id = o.request_id AND n.shopper_id = o.shopper_id AND n.status = 'live'",
+        offer_id
+    )
+    .execute(&mut *connection)
+    .await?;
+    let result = sqlx::query!("UPDATE offers SET status = 'reserved' WHERE id = $1 AND status IN ('live', 'expired')", offer_id)
+        .execute(connection)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// No payment was found for the offer that waited, if any. It can be paid again if its time is not over.
+pub async fn release(executor: impl PgExecutor<'_>, request_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE offers SET status = CASE WHEN expires_at > now() THEN 'live' ELSE 'expired' END::offer_status WHERE request_id = $1 AND status = 'reserved'",
+        request_id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// The customer paid: accepts the offer and closes the others. Call with the request locked and open.
+pub async fn accept(connection: &mut PgConnection, request_id: Uuid, offer_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE offers SET status = 'closed' WHERE request_id = $1 AND id <> $2 AND status IN ('live', 'reserved')",
+        request_id,
+        offer_id
+    )
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query!("UPDATE offers SET status = 'accepted' WHERE id = $1", offer_id).execute(connection).await?;
+    Ok(())
+}
+
+/// A request whose customer says they paid an offer that is gone.
+pub struct Lost {
     pub request_id: Uuid,
     pub customer_id: Uuid,
     pub product: String,
-    /// Whether it takes offers again. Otherwise its time was over, and it has expired.
-    pub open: bool,
 }
 
 /// Withdraws every offer of a shopper who cannot work any more. Call in the transaction that stops them,
-/// with the shopper locked.
-/// Requests that wait for the payment of one are opened again, or expire if their time is over.
-pub async fn withdraw_all(connection: &mut PgConnection, shopper_id: Uuid, actor_id: Uuid) -> Result<Vec<Reopened>, sqlx::Error> {
-    let reopened = sqlx::query_as!(
-        Reopened,
-        r#"SELECT r.id AS request_id, r.customer_id, r.product, r.open_until > now() AS "open!"
-           FROM requests r JOIN offer_options p ON p.id = r.accepted_option_id JOIN offers o ON o.id = p.offer_id
-           WHERE o.shopper_id = $1 AND r.status = 'awaiting_payment'
-           ORDER BY r.id FOR UPDATE OF r"#,
+/// with the shopper locked. What customers say they paid still has to be checked, and given back.
+pub async fn withdraw_all(connection: &mut PgConnection, shopper_id: Uuid) -> Result<Vec<Lost>, sqlx::Error> {
+    let lost = sqlx::query_as!(
+        Lost,
+        "UPDATE payments m SET status = 'cancelled' FROM offer_options p, offers o, requests r
+         WHERE p.id = m.option_id AND o.id = p.offer_id AND r.id = m.request_id AND o.shopper_id = $1 AND m.status = 'declared'
+         RETURNING r.id AS request_id, r.customer_id, r.product",
         shopper_id
     )
     .fetch_all(&mut *connection)
     .await?;
-    for request in &reopened {
-        let status = if request.open { RequestStatus::Open } else { RequestStatus::Expired };
-        super::requests::set_status(connection, request.request_id, status, Some(actor_id)).await?;
-    }
-    let ids: Vec<Uuid> = reopened.iter().map(|request| request.request_id).collect();
-    sqlx::query!("UPDATE requests SET accepted_option_id = NULL WHERE id = ANY($1)", &ids).execute(&mut *connection).await?;
-    sqlx::query!(
-        "UPDATE offers SET status = 'withdrawn' WHERE shopper_id = $1 AND (status = 'live' OR (status = 'accepted' AND request_id = ANY($2)))",
-        shopper_id,
-        &ids,
-    )
-    .execute(connection)
-    .await?;
-    Ok(reopened)
-}
-
-/// The offer that a customer had accepted.
-pub struct Accepted {
-    pub shopper_id: Uuid,
-    pub product: String,
-}
-
-/// Call with the request locked, when it is cancelled. Returns the offer that was accepted, if any.
-pub async fn cancel_all(connection: &mut PgConnection, request_id: Uuid) -> Result<Option<Accepted>, sqlx::Error> {
-    let accepted = sqlx::query_as!(
-        Accepted,
-        "SELECT o.shopper_id, r.product FROM offers o JOIN requests r ON r.id = o.request_id WHERE o.request_id = $1 AND o.status = 'accepted'",
-        request_id
-    )
-    .fetch_optional(&mut *connection)
-    .await?;
-    sqlx::query!("UPDATE offers SET status = 'cancelled' WHERE request_id = $1 AND status IN ('live', 'accepted')", request_id)
+    sqlx::query!("UPDATE offers SET status = 'withdrawn' WHERE shopper_id = $1 AND status IN ('live', 'reserved')", shopper_id)
         .execute(connection)
         .await?;
-    Ok(accepted)
+    Ok(lost)
+}
+
+/// Call with the request locked, when it is cancelled.
+pub async fn cancel_all(executor: impl PgExecutor<'_>, request_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("UPDATE offers SET status = 'cancelled' WHERE request_id = $1 AND status IN ('live', 'reserved')", request_id)
+        .execute(executor)
+        .await?;
+    Ok(())
 }
 
 /// The request that an offer of this shopper is for.
@@ -384,7 +385,7 @@ pub async fn expire_next(connection: &mut PgConnection) -> Result<Option<Due>, s
         Due,
         "SELECT r.id, r.customer_id, r.product FROM requests r
          WHERE r.status = 'open' AND r.open_until <= now()
-           AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND o.status = 'live' AND o.expires_at > now())
+           AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND (o.status = 'reserved' OR (o.status = 'live' AND o.expires_at > now())))
          ORDER BY r.open_until, r.id LIMIT 1 FOR UPDATE SKIP LOCKED"
     )
     .fetch_optional(&mut *connection)
@@ -392,7 +393,7 @@ pub async fn expire_next(connection: &mut PgConnection) -> Result<Option<Due>, s
     let Some(due) = due else { return Ok(None) };
     // An offer may have been made just before the lock. The next run looks again.
     let answered = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM offers WHERE request_id = $1 AND status = 'live' AND expires_at > now()) AS "answered!""#,
+        r#"SELECT EXISTS (SELECT 1 FROM offers WHERE request_id = $1 AND (status = 'reserved' OR (status = 'live' AND expires_at > now()))) AS "answered!""#,
         due.id
     )
     .fetch_one(&mut *connection)

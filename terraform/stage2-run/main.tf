@@ -21,12 +21,14 @@ locals {
     var.whatsapp_enabled ? local.whatsapp_secrets : [],
   ))
   settings = {
-    ASSETS_BUCKET             = "${var.project_id}-assets"
-    BASE_URL                  = local.base_url
-    SCHEDULER_SERVICE_ACCOUNT = data.google_service_account.scheduler.email
-    SES_FROM_EMAIL            = var.email_from
-    SES_SMTP_HOST             = var.ses_smtp_host
-    WHATSAPP_SUPPORT_EMAIL    = var.whatsapp_support_email
+    ASSETS_BUCKET               = "${var.project_id}-assets"
+    BASE_URL                    = local.base_url
+    PAYMENT_ORANGE_MONEY_NUMBER = var.payment_orange_money_number
+    PAYMENT_WAVE_NUMBER         = var.payment_wave_number
+    SCHEDULER_SERVICE_ACCOUNT   = data.google_service_account.scheduler.email
+    SES_FROM_EMAIL              = var.email_from
+    SES_SMTP_HOST               = var.ses_smtp_host
+    SUPPORT_EMAIL               = var.support_email
   }
 }
 

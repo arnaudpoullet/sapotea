@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE offers SET status = 'closed' WHERE request_id = $1 AND id <> $2 AND status IN ('live', 'reserved')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7885b69084b7bb7391d92dd8c15408b68a6ad1b08b1956286c4f53d35e7b0ab0"
+}
