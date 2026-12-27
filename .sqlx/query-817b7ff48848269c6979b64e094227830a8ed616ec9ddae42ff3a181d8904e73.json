@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sites (id, organisation_id, kind, name, city_id, address, landmarks, phone, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "site_kind",
+            "kind": {
+              "Enum": [
+                "office",
+                "warehouse",
+                "hub",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "site_status",
+            "kind": {
+              "Enum": [
+                "pending",
+                "active",
+                "inactive"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "817b7ff48848269c6979b64e094227830a8ed616ec9ddae42ff3a181d8904e73"
+}

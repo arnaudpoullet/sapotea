@@ -2,6 +2,7 @@ use crate::auth::scheduler::Scheduler;
 use crate::auth::social::Social;
 use crate::email::Mailer;
 use crate::is_local_env;
+use crate::whatsapp::WhatsApp;
 use axum_extra::extract::cookie::Key;
 use sqlx::PgPool;
 use std::env;
@@ -21,6 +22,8 @@ pub struct Services {
     /// Who may start scheduled tasks. Without it, nobody.
     pub scheduler: Option<Arc<Scheduler>>,
     pub social: Arc<Social>,
+    /// Without it, phone numbers cannot be verified.
+    pub whatsapp: Option<Arc<WhatsApp>>,
 }
 
 impl Services {
@@ -41,6 +44,7 @@ impl Services {
             mailer: Mailer::from_env(),
             scheduler,
             social: Arc::new(Social::from_env()),
+            whatsapp: WhatsApp::from_env().map(Arc::new),
         }
     }
 }

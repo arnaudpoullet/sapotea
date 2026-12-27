@@ -22,11 +22,13 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match self.0 {
             ErrorCode::InvalidRequest => StatusCode::BAD_REQUEST,
-            ErrorCode::InvalidEmail | ErrorCode::InvalidName | ErrorCode::InvalidPassword | ErrorCode::InvalidToken => StatusCode::UNPROCESSABLE_ENTITY,
+            ErrorCode::InvalidEmail | ErrorCode::InvalidName | ErrorCode::InvalidPassword | ErrorCode::InvalidPhone | ErrorCode::InvalidValue | ErrorCode::InvalidToken => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
             ErrorCode::InvalidCredentials | ErrorCode::Unauthorized | ErrorCode::SocialLoginFailed | ErrorCode::SocialEmailMissing => StatusCode::UNAUTHORIZED,
             ErrorCode::EmailUnconfirmed | ErrorCode::AccountSuspended | ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::NotFound => StatusCode::NOT_FOUND,
-            ErrorCode::AlreadyMember => StatusCode::CONFLICT,
+            ErrorCode::AlreadyMember | ErrorCode::Outdated => StatusCode::CONFLICT,
             ErrorCode::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         };

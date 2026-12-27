@@ -1,10 +1,17 @@
-use crate::auth::middleware::load_session;
+use crate::auth::middleware::{load_session, require_admin};
+use crate::handlers::audit::audit_routes;
 use crate::handlers::auth::auth_routes;
+use crate::handlers::carriers::admin_carrier_routes;
 use crate::handlers::health::health_routes;
 use crate::handlers::landing::redirect_to_language;
 use crate::handlers::organisations::{admin_routes, backoffice_routes};
+use crate::handlers::phones::admin_phone_routes;
+use crate::handlers::places::{admin_place_routes, place_routes};
+use crate::handlers::settings::settings_routes;
+use crate::handlers::sites::admin_site_routes;
 use crate::handlers::social::social_routes;
 use crate::handlers::tasks::task_routes;
+use crate::handlers::webhooks::webhook_routes;
 use crate::observe::request_context;
 use crate::security::{allow_page_scripts, set_headers, spa_policy};
 use crate::services::Services;
@@ -16,7 +23,7 @@ use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use axum::{Extension, Router};
-use common::routes::{ADMIN_BASE, ADMIN_MOUNT, API_BASE, AUTH_BASE, BACKOFFICE_BASE, BACKOFFICE_MOUNT, TASKS_BASE};
+use common::routes::{ADMIN_BASE, ADMIN_MOUNT, API_BASE, AUTH_BASE, BACKOFFICE_BASE, BACKOFFICE_MOUNT, TASKS_BASE, WEBHOOKS_BASE};
 use leptos::prelude::LeptosOptions;
 use leptos_axum::{LeptosRoutes, file_and_error_handler_with_context, generate_route_list};
 use tower_http::compression::CompressionLayer;
@@ -32,11 +39,22 @@ const MIN_HASH_LENGTH: usize = 8;
 pub fn build_router(options: LeptosOptions, services: Services) -> Router {
     let site_root = options.site_root.to_string();
 
+    // The guard covers every admin route, whichever module it comes from.
+    let admin = admin_routes()
+        .merge(settings_routes())
+        .merge(audit_routes())
+        .merge(admin_place_routes())
+        .merge(admin_site_routes())
+        .merge(admin_carrier_routes())
+        .merge(admin_phone_routes())
+        .layer(from_fn(require_admin));
     let api = Router::new()
         .merge(health_routes())
+        .merge(place_routes())
         .nest(AUTH_BASE, auth_routes().merge(social_routes()))
         .nest(BACKOFFICE_BASE, backoffice_routes())
-        .nest(ADMIN_BASE, admin_routes())
+        .nest(ADMIN_BASE, admin)
+        .nest(WEBHOOKS_BASE, webhook_routes())
         .nest(TASKS_BASE, task_routes())
         .fallback(|| async { StatusCode::NOT_FOUND });
 

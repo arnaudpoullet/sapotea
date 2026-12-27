@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["common", "app", "server", "backoffice", "admin"]
-# The SPAs only run in the browser: name them explicitly to build them.
+members = ["common", "app", "server", "ui", "backoffice", "admin"]
+# The SPAs and their shared `ui` only run in the browser: name them explicitly to build them.
 default-members = ["common", "app", "server"]
 
 [workspace.package]
@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 common = { path = "common" }
 app = { path = "app" }
+ui = { path = "ui" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

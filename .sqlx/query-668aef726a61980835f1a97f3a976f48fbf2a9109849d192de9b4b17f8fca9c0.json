@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO cities (id, country, name) SELECT $1, code, $3 FROM countries WHERE code = $2 ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "668aef726a61980835f1a97f3a976f48fbf2a9109849d192de9b4b17f8fca9c0"
+}

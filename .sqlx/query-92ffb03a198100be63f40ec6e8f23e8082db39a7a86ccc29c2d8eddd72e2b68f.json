@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO memberships (organisation_id, user_id, roles, all_sites)\n         SELECT organisation_id, $2, roles, all_sites FROM invitations WHERE id = $1 AND lower(email) = lower($3) FOR UPDATE\n         RETURNING organisation_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "organisation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "organisation_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "92ffb03a198100be63f40ec6e8f23e8082db39a7a86ccc29c2d8eddd72e2b68f"
+}

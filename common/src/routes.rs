@@ -1,4 +1,4 @@
-use crate::model::enums::{Locale, SocialProvider};
+use crate::model::enums::{DeliveryMode, Locale, SocialProvider};
 use const_format::concatcp;
 use uuid::Uuid;
 
@@ -21,6 +21,9 @@ pub const API_BASE: &str = "/api";
 /// Relative paths, registered by the server.
 pub const PATH_HEALTH: &str = "/health";
 
+/// Countries, currencies and cities. Public: the first page of a customer needs them.
+pub const PATH_PLACES: &str = "/places";
+
 pub const AUTH_BASE: &str = "/auth";
 pub const PATH_REGISTER: &str = "/register";
 pub const PATH_CONFIRM: &str = "/confirm";
@@ -29,6 +32,8 @@ pub const PATH_LOGIN: &str = "/login";
 pub const PATH_LOGOUT: &str = "/logout";
 pub const PATH_FORGOT_PASSWORD: &str = "/password/forgot";
 pub const PATH_RESET_PASSWORD: &str = "/password/reset";
+pub const PATH_PHONE: &str = "/phone";
+pub const PATH_PHONE_VERIFICATION: &str = "/phone/verification";
 pub const PATH_SOCIAL_PROVIDERS: &str = "/social";
 pub const PATH_SOCIAL_START: &str = "/social/{provider}";
 pub const PATH_SOCIAL_CALLBACK: &str = "/social/{provider}/callback";
@@ -38,6 +43,8 @@ pub const ADMIN_BASE: &str = "/admin";
 pub const PATH_ME: &str = "/me";
 
 /// Called by Cloud Scheduler
+pub const WEBHOOKS_BASE: &str = "/webhooks";
+pub const PATH_WHATSAPP: &str = "/whatsapp";
 pub const TASKS_BASE: &str = "/tasks";
 pub const PATH_SEND_EMAILS: &str = "/send-emails";
 
@@ -50,14 +57,41 @@ pub const PATH_INVITATIONS: &str = "/invitations";
 pub const PATH_INVITATION: &str = "/invitations/{invitation_id}";
 pub const PATH_MEMBER: &str = "/members/{user_id}";
 
+/// Also under the admin base, for pickup points.
+pub const PATH_SITES: &str = "/sites";
+pub const PATH_SITE: &str = "/sites/{site_id}";
+pub const PATH_SITE_ACTIVE: &str = "/sites/{site_id}/active";
+
+pub const PATH_DELIVERY_ZONES: &str = "/delivery-zones";
+pub const PATH_DELIVERY_ZONE: &str = "/delivery-zones/{city_id}/{mode}";
+
 /// Admin
+pub const PATH_CARRIER_STATUS: &str = "/organisations/{organisation_id}/status";
+/// The number is in the body, because URLs are logged.
+pub const PATH_PHONE_RELEASE: &str = "/phone/release";
+pub const PATH_SITE_APPROVAL: &str = "/sites/{site_id}/approval";
+pub const PATH_CARRIER_SITE: &str = "/organisations/{organisation_id}/sites/{site_id}";
 pub const PATH_ORGANISATIONS: &str = "/organisations";
 pub const PATH_OWNER_INVITATION: &str = "/organisations/{organisation_id}/owner-invitation";
+
+pub const PATH_CURRENCIES: &str = "/currencies";
+pub const PATH_COUNTRIES: &str = "/countries";
+pub const PATH_CITIES: &str = "/cities";
+pub const PATH_SETTINGS: &str = "/settings";
+pub const PATH_AUDIT: &str = "/audit";
 
 /// Absolute paths, used by clients.
 pub const ABS_SOCIAL_PROVIDERS: &str = concatcp!(API_BASE, AUTH_BASE, PATH_SOCIAL_PROVIDERS);
 /// Holds the `ErrorCode` when a social login fails.
 pub const QUERY_LOGIN_ERROR: &str = "login_error";
+pub const ABS_PLACES: &str = concatcp!(API_BASE, PATH_PLACES);
+pub const ABS_ADMIN_CURRENCIES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_CURRENCIES);
+pub const ABS_ADMIN_COUNTRIES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_COUNTRIES);
+pub const ABS_ADMIN_CITIES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_CITIES);
+pub const ABS_ADMIN_SITES: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_SITES);
+pub const ABS_ADMIN_PHONE_RELEASE: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_PHONE_RELEASE);
+pub const ABS_ADMIN_SETTINGS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_SETTINGS);
+pub const ABS_ADMIN_AUDIT: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_AUDIT);
 pub const ABS_ADMIN_ORGANISATIONS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_ORGANISATIONS);
 pub const ABS_REGISTER: &str = concatcp!(API_BASE, AUTH_BASE, PATH_REGISTER);
 pub const ABS_CONFIRM: &str = concatcp!(API_BASE, AUTH_BASE, PATH_CONFIRM);
@@ -66,6 +100,9 @@ pub const ABS_LOGIN: &str = concatcp!(API_BASE, AUTH_BASE, PATH_LOGIN);
 pub const ABS_LOGOUT: &str = concatcp!(API_BASE, AUTH_BASE, PATH_LOGOUT);
 pub const ABS_FORGOT_PASSWORD: &str = concatcp!(API_BASE, AUTH_BASE, PATH_FORGOT_PASSWORD);
 pub const ABS_RESET_PASSWORD: &str = concatcp!(API_BASE, AUTH_BASE, PATH_RESET_PASSWORD);
+pub const ABS_PHONE: &str = concatcp!(API_BASE, AUTH_BASE, PATH_PHONE);
+pub const ABS_PHONE_VERIFICATION: &str = concatcp!(API_BASE, AUTH_BASE, PATH_PHONE_VERIFICATION);
+pub const ABS_WHATSAPP_WEBHOOK: &str = concatcp!(API_BASE, WEBHOOKS_BASE, PATH_WHATSAPP);
 pub const ABS_BACKOFFICE_ME: &str = concatcp!(API_BASE, BACKOFFICE_BASE, PATH_ME);
 pub const ABS_ADMIN_ME: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_ME);
 pub const ABS_SEND_EMAILS: &str = concatcp!(API_BASE, TASKS_BASE, PATH_SEND_EMAILS);
@@ -109,8 +146,55 @@ pub fn abs_member(organisation_id: Uuid, user_id: Uuid) -> String {
     fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_MEMBER, &[organisation_id, user_id])
 }
 
+pub fn abs_sites(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SITES, &[organisation_id])
+}
+
+pub fn abs_site(organisation_id: Uuid, site_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SITE, &[organisation_id, site_id])
+}
+
+pub fn abs_site_active(organisation_id: Uuid, site_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SITE_ACTIVE, &[organisation_id, site_id])
+}
+
+pub fn abs_delivery_zones(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_DELIVERY_ZONES, &[organisation_id])
+}
+
+pub fn abs_delivery_zone(organisation_id: Uuid, city_id: Uuid, mode: DeliveryMode) -> String {
+    let path = PATH_DELIVERY_ZONE.replace("{mode}", mode.as_ref());
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, &path, &[organisation_id, city_id])
+}
+
+pub fn abs_carrier_status(organisation_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_CARRIER_STATUS, &[organisation_id])
+}
+
+pub fn abs_admin_site(site_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_SITE, &[site_id])
+}
+
+pub fn abs_admin_site_active(site_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_SITE_ACTIVE, &[site_id])
+}
+
+pub fn abs_site_approval(site_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_SITE_APPROVAL, &[site_id])
+}
+
+pub fn abs_carrier_site(organisation_id: Uuid, site_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_CARRIER_SITE, &[organisation_id, site_id])
+}
+
 pub fn abs_owner_invitation(organisation_id: Uuid) -> String {
     fill(ADMIN_BASE, "", PATH_OWNER_INVITATION, &[organisation_id])
+}
+
+/// Pages start at 0.
+pub fn abs_audit(page: i64, organisation_id: Option<Uuid>) -> String {
+    let organisation = organisation_id.map(|id| format!("&organisation_id={id}")).unwrap_or_default();
+    format!("{ABS_ADMIN_AUDIT}?page={page}{organisation}")
 }
 
 /// Replaces each `{parameter}` of a route, in order.

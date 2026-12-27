@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM invitations WHERE id = $1 AND organisation_id = $2 AND NOT 'owner' = ANY (roles)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "48323ed28c1c3ed01071ea5a3aaeab1f35ecc06cf0106046720e208088efe7ec"
+}

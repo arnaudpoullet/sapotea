@@ -1,8 +1,10 @@
+mod account;
 mod auth;
 pub mod paths;
 
 include!(concat!(env!("OUT_DIR"), "/i18n/mod.rs"));
 
+use crate::account::Account;
 use crate::auth::{AccountMenu, Confirm, ForgotPassword, Login, Register, ResetPassword, provide_user};
 use crate::i18n::{Locale, td, td_string};
 use crate::paths::Page;
@@ -52,6 +54,7 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment(paths::CONFIRM_FR) view=Confirm/>
                     <Route path=StaticSegment(paths::FORGOT_FR) view=ForgotPassword/>
                     <Route path=StaticSegment(paths::RESET_FR) view=ResetPassword/>
+                    <Route path=StaticSegment(paths::ACCOUNT_FR) view=Account/>
                 </ParentRoute>
                 <ParentRoute path=StaticSegment(paths::EN) view=|| view! { <LocaleLayout locale=Locale::en/> }>
                     <Route path=StaticSegment("") view=Home/>
@@ -61,6 +64,7 @@ pub fn App() -> impl IntoView {
                     <Route path=StaticSegment(paths::CONFIRM_EN) view=Confirm/>
                     <Route path=StaticSegment(paths::FORGOT_EN) view=ForgotPassword/>
                     <Route path=StaticSegment(paths::RESET_EN) view=ResetPassword/>
+                    <Route path=StaticSegment(paths::ACCOUNT_EN) view=Account/>
                 </ParentRoute>
             </Routes>
         </Router>

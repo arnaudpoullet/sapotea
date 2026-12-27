@@ -1,5 +1,11 @@
+pub mod audit;
+pub mod carriers;
 pub mod organisations;
 pub mod outbox;
+pub mod phone_verifications;
+pub mod places;
 pub mod rate_limits;
+pub mod settings;
+pub mod sites;
 pub mod social_logins;
 pub mod users;

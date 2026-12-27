@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id, u.email, u.locale AS \"locale: Locale\", u.phone IS NOT DISTINCT FROM $2 AS \"matches!\",\n                  EXISTS (SELECT 1 FROM users o WHERE o.id <> u.id AND o.phone = $2 AND o.phone_verified_at IS NOT NULL) AS \"taken!\"\n           FROM phone_verifications v JOIN users u ON u.id = v.user_id\n           WHERE v.code = $1 AND v.expires_at > now()\n           FOR NO KEY UPDATE OF u",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "locale: Locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "matches!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "taken!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "48ad3126fada016514635a03566eda6fa8e3e63ede2f6205a23cac68eaf51c4f"
+}

@@ -1,7 +1,9 @@
 use crate::error::ApiError;
 use crate::is_local_env;
+use crate::whatsapp::Incoming;
 use common::model::enums::Locale;
 use common::model::error::ErrorCode;
+use common::model::phone::Phone;
 use common::model::validation::is_valid_email;
 use lettre::message::Mailbox;
 use lettre::message::header::ContentType;
@@ -155,6 +157,26 @@ pub fn invitation(to: &str, organisation: &str, link: &str, locale: Locale) -> E
         to: to.into(),
         subject: t!("invitation.subject", locale = locale, organisation = organisation).into(),
         body: t!("invitation.body", locale = locale, organisation = organisation, email = to, link = link).into(),
+    }
+}
+
+/// Tells support what someone wrote to us on WhatsApp. In English, like the rest of the admin.
+pub fn whatsapp_message(to: &str, message: &Incoming<'_>) -> Email {
+    let sender = message.sender.as_ref().map_or("a hidden number", Phone::as_str);
+    let written = match message.text {
+        // Postgres cannot store this character.
+        Some(text) => text.replace('\0', ""),
+        None => format!("({}) Sapotea only forwards text.", message.kind),
+    };
+    let answer = match &message.sender {
+        Some(phone) => format!("Answer from your own WhatsApp: https://wa.me/{}", phone.as_str().trim_start_matches('+')),
+        None => "WhatsApp hides this person's number, so you cannot answer them.".into(),
+    };
+    Email {
+        kind: "whatsapp_message".into(),
+        to: to.into(),
+        subject: format!("WhatsApp message from {sender}"),
+        body: format!("{sender} wrote to Sapotea on WhatsApp:\n\n{written}\n\n--\n{answer}\nDo not reply to this email: they would not receive it."),
     }
 }
 

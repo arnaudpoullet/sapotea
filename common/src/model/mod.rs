@@ -1,6 +1,13 @@
+pub mod access;
+pub mod audit;
 pub mod auth;
+pub mod carrier;
 pub mod enums;
 pub mod error;
 pub mod health;
 pub mod organisation;
+pub mod phone;
+pub mod places;
+pub mod settings;
+pub mod site;
 pub mod validation;

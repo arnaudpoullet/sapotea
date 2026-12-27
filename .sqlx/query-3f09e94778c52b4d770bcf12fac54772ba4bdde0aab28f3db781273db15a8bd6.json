@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO carrier_sites (organisation_id, site_id) SELECT id, $2 FROM organisations WHERE id = $1\n         ON CONFLICT (organisation_id, site_id) DO UPDATE SET site_id = EXCLUDED.site_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f09e94778c52b4d770bcf12fac54772ba4bdde0aab28f3db781273db15a8bd6"
+}

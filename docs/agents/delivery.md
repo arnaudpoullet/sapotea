@@ -44,7 +44,7 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 - Authenticate GitHub to GCP with Workload Identity Federation, restricted to this repository. There are no service-account keys. Stage 1 creates that federation, so a person runs its first apply locally.
 - Only `main` may deploy: the federation refuses every other branch.
 - Cloud Run speaks HTTP/2 to the server (`h2c`), which needs axum's `http2` feature.
-- List a social provider in `social_providers` only once its secrets have values, or Cloud Run refuses to start.
+- List a social provider in `social_providers` only once its secrets have values, or Cloud Run refuses to start. The same goes for `whatsapp_enabled`.
 - Terraform creates secret containers. A person adds the values.
 - Give the runtime service account only secret access and the assets bucket.
 - The assets bucket is private, with public access prevention enforced.
@@ -69,6 +69,8 @@ A person does this once, in order:
 | `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA` | Stage 1's outputs `wif_provider` and `deploy_service_account` |
 | `DOMAIN`, `EMAIL_FROM`, `ALERT_EMAIL` | Stage 2's variables |
 | `SOCIAL_PROVIDERS` | Optional, such as `["google"]` |
+| `WHATSAPP_ENABLED` | Optional, `true` once the WhatsApp secrets have values |
+| `WHATSAPP_SUPPORT_EMAIL` | Optional, the address that receives what people write on WhatsApp |
 
 ## Environment variables
 
@@ -80,6 +82,8 @@ A person does this once, in order:
 | `BASE_URL` | Public origin, no trailing slash. Needed at build time and runtime |
 | `SES_SMTP_HOST`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_FROM_EMAIL` | Email |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Social login. Without its pair, a provider is hidden |
+| `WHATSAPP_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | [WhatsApp](whatsapp.md). Unless all are set, phone numbers cannot be verified |
+| `WHATSAPP_SUPPORT_EMAIL` | Optional. Receives the WhatsApp messages that have no code |
 | `SCHEDULER_SERVICE_ACCOUNT` | Email of the service account that may start scheduled tasks. Unused if `ENV=local` |
 | `ASSETS_BUCKET` | Image bucket, unless `ENV=local` |
 | `ENV` | `local` selects disk storage and readable logs |

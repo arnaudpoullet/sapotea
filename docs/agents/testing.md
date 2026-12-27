@@ -10,7 +10,7 @@ cargo clippy -p common --features server --all-targets -- -D warnings
 cargo clippy -p app --features ssr --all-targets -- -D warnings
 cargo clippy -p app --features hydrate --target wasm32-unknown-unknown -- -D warnings
 cargo clippy -p server --all-targets -- -D warnings
-cargo clippy -p backoffice -p admin --target wasm32-unknown-unknown -- -D warnings
+cargo clippy -p ui -p backoffice -p admin --target wasm32-unknown-unknown -- -D warnings
 ./scripts/db.sh test
 SQLX_OFFLINE=true cargo nextest run --workspace
 SQLX_OFFLINE=true cargo test --doc --workspace
@@ -20,6 +20,13 @@ SQLX_OFFLINE=true cargo test --doc --workspace
 - Keep `--workspace` on nextest. It builds the SPAs beside the server, which is how the route-list test catches `csr` and `ssr` unification.
 - Nextest skips doctests, hence the last command.
 - If the suite runs out of memory, look for another large process first. Then use `--test-threads`. `RUST_TEST_THREADS` has no effect under nextest.
+
+## What to test
+
+- Test what would hurt if it broke: business rules, permissions, money, data that must stay consistent, and bugs we fixed.
+- Prefer one test that follows a whole scenario, with several assertions, to many small tests that repeat the same setup.
+- Don't test what the compiler, the database or a library already guarantees, and don't cover the same rule twice.
+- Before adding a test, look for one to extend.
 
 ## Test database
 

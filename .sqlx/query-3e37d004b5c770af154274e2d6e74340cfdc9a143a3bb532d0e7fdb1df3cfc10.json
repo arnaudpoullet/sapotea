@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n           SET password_hash = $3, auth_version = auth_version + 1, confirmed_at = COALESCE(confirmed_at, now()),\n               phone = CASE WHEN confirmed_at IS NULL THEN NULL ELSE phone END,\n               phone_verified_at = CASE WHEN confirmed_at IS NULL THEN NULL ELSE phone_verified_at END\n           WHERE id = $1 AND auth_version = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e37d004b5c770af154274e2d6e74340cfdc9a143a3bb532d0e7fdb1df3cfc10"
+}

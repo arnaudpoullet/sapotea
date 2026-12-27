@@ -15,5 +15,12 @@
   "invitation": {
     "subject": "Invitation to join %{organisation}",
     "body": "Hello,\n\nYou are invited to join %{organisation} on Sapotea.\n\nOpen this page and log in with the address %{email}, or first create an account with that address:\n\n%{link}\n\nIf you did not expect this invitation, ignore this email."
+  },
+  "phone_verification": {
+    "message": "I am verifying my phone number for Sapotea. Code: %{code}",
+    "verified": "Your number is verified for the Sapotea account %{email}.",
+    "other_number": "This isn't the number in your Sapotea account. Enter this phone's number in your account, then try again.",
+    "taken": "This number is already verified for another Sapotea account, and a number works for one account only.",
+    "not_yours": "If this account isn't yours, reply to this message."
   }
 }

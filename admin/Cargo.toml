@@ -6,8 +6,10 @@ publish.workspace = true
 
 [dependencies]
 common = { workspace = true, features = ["wasm"] }
+ui = { workspace = true }
 leptos = { workspace = true }
 leptos_router = { workspace = true }
+uuid = { workspace = true }
 console_error_panic_hook = { workspace = true }
 
 # Per target, so that `csr` never unifies into the server's build.

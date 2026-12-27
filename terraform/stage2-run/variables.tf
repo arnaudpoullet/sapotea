@@ -58,3 +58,15 @@ variable "social_providers" {
     error_message = "social_providers may only contain google and facebook."
   }
 }
+
+variable "whatsapp_enabled" {
+  description = "Set to true once the WhatsApp secrets have values: Cloud Run refuses to start without them."
+  type        = bool
+  default     = false
+}
+
+variable "whatsapp_support_email" {
+  description = "Receives what people write to us on WhatsApp. Without it, those messages are ignored."
+  type        = string
+  default     = ""
+}

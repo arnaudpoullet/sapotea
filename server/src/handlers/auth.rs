@@ -1,22 +1,30 @@
+use crate::auth::middleware::require_user;
 use crate::auth::password;
 use crate::auth::session::{self, Claims};
 use crate::auth::token::{self, Purpose};
 use crate::email::{self, checked_email};
 use crate::error::{ApiError, JsonBody};
 use crate::services::Services;
-use crate::{fail, outbox, ratelimit};
+use crate::whatsapp::new_code;
+use crate::{audit, fail, outbox, ratelimit};
 use app::paths::Page;
 use axum::extract::Extension;
 use axum::http::{HeaderMap, StatusCode};
+use axum::middleware::from_fn;
 use axum::response::IntoResponse;
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
+use common::dal::audit::NewAuditEntry;
+use common::dal::phone_verifications;
 use common::dal::users::{self, Account, NewUser};
-use common::model::auth::{AuthUser, ConfirmRequest, EmailRequest, LoginRequest, RegisterRequest, ResetPasswordRequest};
+use common::model::audit::AuditAction;
+use common::model::auth::{AuthUser, ConfirmRequest, EmailRequest, LoginRequest, PhoneStatus, PhoneVerification, RegisterRequest, ResetPasswordRequest, UpdatePhoneRequest};
 use common::model::enums::Locale;
 use common::model::error::ErrorCode;
+use common::model::phone::Phone;
 use common::model::validation::{is_valid_name, is_valid_password};
 use common::routes::*;
+use rust_i18n::t;
 use uuid::Uuid;
 
 pub fn auth_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
@@ -28,6 +36,14 @@ pub fn auth_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route(PATH_LOGOUT, post(logout))
         .route(PATH_FORGOT_PASSWORD, post(forgot_password))
         .route(PATH_RESET_PASSWORD, post(reset_password))
+        .merge(phone_routes())
+}
+
+fn phone_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
+    Router::new()
+        .route(PATH_PHONE, get(phone_status).put(update_phone))
+        .route(PATH_PHONE_VERIFICATION, post(verify_phone))
+        .layer(from_fn(require_user))
 }
 
 fn link(services: &Services, page: Page, locale: Locale, token: &str) -> String {
@@ -54,6 +70,7 @@ async fn register(Extension(services): Extension<Services>, headers: HeaderMap, 
         return Err(ErrorCode::InvalidName.into());
     }
     check_password(&request.password)?;
+    let phone = Phone::parse(&request.phone).ok_or(ErrorCode::InvalidPhone)?;
     ratelimit::check_mail(&services, &headers, email).await?;
 
     let password_hash = hash(request.password).await?;
@@ -63,6 +80,7 @@ async fn register(Extension(services): Extension<Services>, headers: HeaderMap, 
         password_hash: &password_hash,
         first_name,
         last_name,
+        phone: &phone,
         locale: request.locale,
     };
     let created = users::register(&services.pool, &user).await.map_err(|error| fail!("auth.register", error))?;
@@ -153,4 +171,33 @@ async fn reset_password(Extension(services): Extension<Services>, JsonBody(reque
         .await
         .map_err(|error| fail!("auth.reset_password", error))?;
     if reset { Ok(StatusCode::NO_CONTENT) } else { Err(ErrorCode::InvalidToken.into()) }
+}
+
+async fn update_phone(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>, JsonBody(request): JsonBody<UpdatePhoneRequest>) -> Result<StatusCode, ApiError> {
+    let phone = Phone::parse(&request.phone).ok_or(ErrorCode::InvalidPhone)?;
+    let mut transaction = audit::begin(&services).await?;
+    let changed = users::set_phone(&mut transaction, user.id, &phone).await.map_err(|error| fail!("auth.update_phone", error))?;
+    if changed {
+        audit::commit(transaction, &NewAuditEntry::new(user.id, AuditAction::PhoneChanged)).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn phone_status(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>) -> Result<Json<PhoneStatus>, ApiError> {
+    let (phone, verified) = users::phone(&services.pool, user.id).await.map_err(|error| fail!("auth.phone_status", error))?;
+    Ok(Json(PhoneStatus {
+        phone,
+        verified,
+        can_verify: services.whatsapp.is_some(),
+    }))
+}
+
+/// The user proves that a number is theirs by sending us the message behind this link.
+async fn verify_phone(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>) -> Result<Json<PhoneVerification>, ApiError> {
+    let whatsapp = services.whatsapp.as_ref().ok_or(ErrorCode::NotFound)?;
+    let code = phone_verifications::start(&services.pool, user.id, &new_code())
+        .await
+        .map_err(|error| fail!("auth.verify_phone", error))?;
+    let text = t!("phone_verification.message", locale = user.locale.as_ref(), code = code);
+    Ok(Json(PhoneVerification { url: whatsapp.link(&text) }))
 }

@@ -4,6 +4,7 @@ pub const MIN_PASSWORD_CHARS: usize = 8;
 /// Bounds the work of hashing.
 const MAX_PASSWORD_BYTES: usize = 256;
 const MAX_NAME_CHARS: usize = 100;
+const MAX_TEXT_CHARS: usize = 500;
 const MAX_EMAIL_BYTES: usize = 254;
 
 pub fn is_valid_password(password: &str) -> bool {
@@ -13,6 +14,11 @@ pub fn is_valid_password(password: &str) -> bool {
 /// Names appear in emails, so they must stay on one line.
 pub fn is_valid_name(name: &str) -> bool {
     !name.trim().is_empty() && name.chars().count() <= MAX_NAME_CHARS && !name.chars().any(char::is_control)
+}
+
+/// For addresses and other free text, on one or more lines.
+pub fn is_valid_text(text: &str) -> bool {
+    text.chars().count() <= MAX_TEXT_CHARS && !text.chars().any(|c| c.is_control() && c != '\n' && c != '\r')
 }
 
 /// Rejects obvious mistakes. Only a confirmation email proves that an address works.

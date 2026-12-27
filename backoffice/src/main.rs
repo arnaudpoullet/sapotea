@@ -1,11 +1,15 @@
 mod organisations;
 mod session;
+mod sites;
+mod zones;
 
 include!(concat!(env!("OUT_DIR"), "/i18n/mod.rs"));
 
 use crate::i18n::{I18nContextProvider, Locale, t, use_i18n};
-use crate::organisations::{Home, OrganisationPage};
+use crate::organisations::{Home, TeamPage};
 use crate::session::Gate;
+use crate::sites::SitesPage;
+use crate::zones::ZonesPage;
 use common::routes::BACKOFFICE_MOUNT;
 use leptos::prelude::*;
 use leptos_router::components::{Route, Router, Routes};
@@ -25,7 +29,9 @@ fn App() -> impl IntoView {
                 <Router base=BACKOFFICE_MOUNT>
                     <Gate><Routes fallback=NotFound>
                         <Route path=path!("/") view=Home/>
-                        <Route path=path!("/organisations/:organisation_id") view=OrganisationPage/>
+                        <Route path=path!("/organisations/:organisation_id") view=TeamPage/>
+                        <Route path=path!("/organisations/:organisation_id/sites") view=SitesPage/>
+                        <Route path=path!("/organisations/:organisation_id/delivery-zones") view=ZonesPage/>
                     </Routes></Gate>
                 </Router>
             </main>

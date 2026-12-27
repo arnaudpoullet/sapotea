@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM carrier_sites WHERE organisation_id = $1 AND site_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e9864def6e978feccdc73db8203103bf38319b820a7501e4312e23a3418a092"
+}

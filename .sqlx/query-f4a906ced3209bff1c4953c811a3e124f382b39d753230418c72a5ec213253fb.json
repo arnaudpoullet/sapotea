@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sites s SET kind = $3, name = $4, city_id = $5, address = $6, landmarks = $7, phone = $8\n         WHERE s.id = $1 AND (s.kind = 'pickup_point') = ($3 = 'pickup_point'::site_kind)\n           AND CASE\n               WHEN $2::uuid IS NULL THEN s.organisation_id IS NULL\n               ELSE s.organisation_id = $2\n                    OR (s.status = 'pending' AND EXISTS (SELECT 1 FROM carrier_sites c WHERE c.organisation_id = $2 AND c.site_id = s.id))\n           END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "site_kind",
+            "kind": {
+              "Enum": [
+                "office",
+                "warehouse",
+                "hub",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f4a906ced3209bff1c4953c811a3e124f382b39d753230418c72a5ec213253fb"
+}

@@ -1,12 +1,23 @@
 #![allow(dead_code)] // Each test binary uses a part of this module.
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
-use axum::response::Response;
+use axum::http::{Method, Request, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum_extra::extract::cookie::Key;
+use common::dal::users::{self, NewUser};
+use common::model::access::{Access, SiteScope};
+use common::model::enums::{Locale, OrganisationRole, SiteKind};
+use common::model::error::{ErrorCode, ErrorResponse};
+use common::model::organisation::{BackofficeMe, CreateOrganisationRequest, InviteMemberRequest, InviteRequest, Team};
+use common::model::phone::Phone;
+use common::model::places::{NewCity, Places};
+use common::model::site::SiteDetails;
+use common::routes::*;
 use http_body_util::BodyExt;
 use leptos::prelude::LeptosOptions;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
+use server::auth::session::{self, Claims};
 use server::db::MIGRATOR;
 use server::email::{Email, Mailer};
 use server::outbox::deliver_due;
@@ -33,6 +44,7 @@ pub fn services(pool: PgPool) -> Services {
         mailer: Mailer::Memory(Arc::default()),
         scheduler: None,
         social: Arc::default(),
+        whatsapp: None,
     }
 }
 
@@ -168,4 +180,172 @@ pub fn token_in(email: &Email) -> String {
 #[track_caller]
 pub fn assert_status(response: &Response, status: StatusCode) {
     assert_eq!(response.status(), status);
+}
+
+/// Creates a confirmed user and returns their session cookie.
+pub async fn user(app: &TestApp, email: &str) -> String {
+    let pool = &app.services.pool;
+    let user = NewUser {
+        id: Uuid::new_v4(),
+        email,
+        password_hash: "-",
+        first_name: "Ada",
+        last_name: "Lovelace",
+        phone: &Phone::parse("+221771234567").unwrap(),
+        locale: Locale::Fr,
+    };
+    let subject = users::register(pool, &user).await.unwrap().unwrap();
+    users::confirm(pool, subject.id, subject.auth_version).await.unwrap();
+    let jar = session::jar(&Default::default(), &app.services.cookie_key);
+    session_cookie(&session::start(jar, &Claims::new(subject.id, subject.auth_version)).into_response())
+}
+
+pub async fn admin(app: &TestApp) -> String {
+    let cookie = user(app, "admin@example.com").await;
+    users::make_admin(&app.services.pool, "admin@example.com").await.unwrap();
+    cookie
+}
+
+pub async fn send(app: &TestApp, method: Method, path: &str, cookie: &str, body: &impl Serialize) -> Response {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json");
+    app.send(request.body(Body::from(serde_json::to_vec(body).unwrap())).unwrap()).await
+}
+
+pub async fn post(app: &TestApp, path: &str, cookie: &str, body: &impl Serialize) -> Response {
+    send(app, Method::POST, path, cookie, body).await
+}
+
+pub async fn put(app: &TestApp, path: &str, cookie: &str, body: &impl Serialize) -> Response {
+    send(app, Method::PUT, path, cookie, body).await
+}
+
+pub async fn delete(app: &TestApp, path: &str, cookie: &str) -> Response {
+    send(app, Method::DELETE, path, cookie, &()).await
+}
+
+pub async fn json<T: DeserializeOwned>(response: Response) -> T {
+    assert_status(&response, StatusCode::OK);
+    serde_json::from_str(&text(response).await).unwrap()
+}
+
+pub async fn assert_error(response: Response, status: StatusCode, code: ErrorCode) {
+    assert_eq!(response.status(), status);
+    assert_eq!(serde_json::from_str::<ErrorResponse>(&text(response).await).unwrap().code, code);
+}
+
+pub async fn me(app: &TestApp, cookie: &str) -> BackofficeMe {
+    json(app.get(ABS_BACKOFFICE_ME, Some(cookie)).await).await
+}
+
+pub async fn team(app: &TestApp, organisation: Uuid, cookie: &str) -> Team {
+    json(app.get(&abs_team(organisation), Some(cookie)).await).await
+}
+
+pub fn invite(email: &str) -> InviteRequest {
+    InviteRequest {
+        email: email.into(),
+        locale: Locale::En,
+    }
+}
+
+pub fn access(roles: &[OrganisationRole]) -> Access {
+    Access {
+        roles: roles.to_vec(),
+        sites: SiteScope::All,
+    }
+}
+
+pub fn invite_as(email: &str, roles: &[OrganisationRole]) -> InviteMemberRequest {
+    InviteMemberRequest {
+        email: email.into(),
+        locale: Locale::En,
+        access: access(roles),
+    }
+}
+
+pub async fn create(app: &TestApp, admin: &str, owner: &str) -> Response {
+    let request = CreateOrganisationRequest {
+        name: "Acme".into(),
+        owner: invite(owner),
+    };
+    post(app, ABS_ADMIN_ORGANISATIONS, admin, &request).await
+}
+
+pub async fn accept_only_invitation(app: &TestApp, cookie: &str) -> Uuid {
+    let invitation = me(app, cookie).await.invitations[0].id;
+    assert_status(&post(app, &abs_accept_invitation(invitation), cookie, &()).await, StatusCode::NO_CONTENT);
+    me(app, cookie).await.memberships[0].organisation_id
+}
+
+/// An organisation, its owner's cookie, and a member's.
+pub async fn organisation(app: &TestApp) -> (Uuid, String, String) {
+    let admin = admin(app).await;
+    assert_status(&create(app, &admin, "owner@example.com").await, StatusCode::CREATED);
+    let owner = user(app, "owner@example.com").await;
+    let id = accept_only_invitation(app, &owner).await;
+    assert_status(
+        &post(app, &abs_invitations(id), &owner, &invite_as("member@example.com", &[OrganisationRole::Support])).await,
+        StatusCode::ACCEPTED,
+    );
+    let member = user(app, "member@example.com").await;
+    accept_only_invitation(app, &member).await;
+    (id, owner, member)
+}
+
+pub struct Carrier {
+    pub id: Uuid,
+    /// The owner's cookie.
+    pub owner: String,
+}
+
+/// Two carriers, and a city to deliver to.
+pub struct Carriers {
+    pub admin: String,
+    pub acme: Carrier,
+    pub globex: Carrier,
+    pub dakar: Uuid,
+}
+
+pub async fn carriers(app: &TestApp) -> Carriers {
+    let admin = admin(app).await;
+    let mut created = Vec::new();
+    for name in ["Acme", "Globex"] {
+        let email = format!("{}@example.com", name.to_lowercase());
+        let request = CreateOrganisationRequest {
+            name: name.into(),
+            owner: invite(&email),
+        };
+        assert_status(&post(app, ABS_ADMIN_ORGANISATIONS, &admin, &request).await, StatusCode::CREATED);
+        let owner = user(app, &email).await;
+        let id = accept_only_invitation(app, &owner).await;
+        created.push(Carrier { id, owner });
+    }
+    let city = NewCity {
+        country: "SN".into(),
+        name: "Dakar".into(),
+    };
+    assert_status(&post(app, ABS_ADMIN_CITIES, &admin, &city).await, StatusCode::CREATED);
+    let places: Places = json(app.get(ABS_PLACES, None).await).await;
+    let globex = created.pop().unwrap();
+    Carriers {
+        admin,
+        acme: created.pop().unwrap(),
+        globex,
+        dakar: places.cities[0].id,
+    }
+}
+
+pub fn site(kind: SiteKind, name: &str, city_id: Uuid) -> SiteDetails {
+    SiteDetails {
+        kind,
+        name: name.into(),
+        city_id,
+        address: "12 rue de la Paix".into(),
+        landmarks: "Near the pharmacy".into(),
+        phone: Phone::parse("+221771234567"),
+    }
 }

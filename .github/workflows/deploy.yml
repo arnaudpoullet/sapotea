@@ -186,3 +186,5 @@ jobs:
           TF_VAR_email_from: ${{ vars.EMAIL_FROM }}
           TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
           TF_VAR_social_providers: ${{ vars.SOCIAL_PROVIDERS || '[]' }}
+          TF_VAR_whatsapp_enabled: ${{ vars.WHATSAPP_ENABLED || 'false' }}
+          TF_VAR_whatsapp_support_email: ${{ vars.WHATSAPP_SUPPORT_EMAIL }}

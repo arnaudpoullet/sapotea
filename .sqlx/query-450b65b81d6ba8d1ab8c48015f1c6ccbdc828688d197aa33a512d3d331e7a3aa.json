@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO country_names (country, locale, name) VALUES ($1, $2, $3)\n             ON CONFLICT (country, locale) DO UPDATE SET name = EXCLUDED.name",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "450b65b81d6ba8d1ab8c48015f1c6ccbdc828688d197aa33a512d3d331e7a3aa"
+}

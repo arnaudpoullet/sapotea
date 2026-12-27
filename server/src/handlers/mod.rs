@@ -1,6 +1,13 @@
+pub mod audit;
 pub mod auth;
+pub mod carriers;
 pub mod health;
 pub mod landing;
 pub mod organisations;
+pub mod phones;
+pub mod places;
+pub mod settings;
+pub mod sites;
 pub mod social;
 pub mod tasks;
+pub mod webhooks;

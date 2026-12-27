@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE memberships SET roles = $3, all_sites = $4 WHERE organisation_id = $1 AND user_id = $2 AND NOT 'owner' = ANY (roles)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "organisation_role[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "organisation_role",
+                  "kind": {
+                    "Enum": [
+                      "owner",
+                      "operations",
+                      "finance",
+                      "support",
+                      "pickup_point",
+                      "courier"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dcde6c13c309fcdc5ea5cb026405d3f76fe6d606b82f80551ae3087a92de7cf6"
+}

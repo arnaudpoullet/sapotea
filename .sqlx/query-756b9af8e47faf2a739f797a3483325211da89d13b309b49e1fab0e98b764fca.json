@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO delivery_zones (organisation_id, city_id, mode, lead_days_min, lead_days_max) SELECT $1, id, $3, $4, $5 FROM cities WHERE id = $2\n           ON CONFLICT (organisation_id, city_id, mode) DO UPDATE SET lead_days_min = EXCLUDED.lead_days_min, lead_days_max = EXCLUDED.lead_days_max\n           RETURNING (SELECT name FROM cities WHERE id = city_id) AS \"name!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "delivery_mode",
+            "kind": {
+              "Enum": [
+                "home",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "756b9af8e47faf2a739f797a3483325211da89d13b309b49e1fab0e98b764fca"
+}

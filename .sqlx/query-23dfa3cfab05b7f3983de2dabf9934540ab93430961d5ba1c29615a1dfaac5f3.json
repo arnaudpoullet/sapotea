@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM invitation_sites WHERE invitation_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23dfa3cfab05b7f3983de2dabf9934540ab93430961d5ba1c29615a1dfaac5f3"
+}

@@ -1,0 +1,92 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id, o.name, m.roles AS \"roles: Vec<OrganisationRole>\", m.all_sites,\n                  ARRAY(SELECT s.site_id FROM membership_sites s\n                        WHERE s.organisation_id = m.organisation_id AND s.user_id = m.user_id ORDER BY s.site_id) AS \"sites!\"\n           FROM memberships m JOIN organisations o ON o.id = m.organisation_id\n           WHERE m.user_id = $1 ORDER BY o.name, o.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organisations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organisations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "roles: Vec<OrganisationRole>",
+        "type_info": {
+          "Custom": {
+            "name": "organisation_role[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "organisation_role",
+                  "kind": {
+                    "Enum": [
+                      "owner",
+                      "operations",
+                      "finance",
+                      "support",
+                      "pickup_point",
+                      "courier"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "roles"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "all_sites",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "memberships",
+            "name": "all_sites"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "sites!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "b642e4def3c1b2eef6abef61dc2bd5a5b7e923016659c4c9c4fe59c27adbd959"
+}

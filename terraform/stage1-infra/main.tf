@@ -24,6 +24,11 @@ locals {
     "jwt_secret",
     "ses_access_key_id",
     "ses_secret_access_key",
+    "whatsapp_access_token",
+    "whatsapp_app_secret",
+    "whatsapp_number",
+    "whatsapp_phone_number_id",
+    "whatsapp_verify_token",
   ]
 }
 

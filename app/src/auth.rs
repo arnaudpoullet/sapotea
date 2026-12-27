@@ -1,10 +1,12 @@
 use crate::i18n::{Locale, td_string};
-use crate::paths::Page;
+use crate::paths::{Page, QUERY_WELCOME};
 use common::client;
-use common::model::auth::{AuthUser, ConfirmRequest, EmailRequest, LoginRequest, RegisterRequest, ResetPasswordRequest};
+use common::model::auth::{AuthUser, ConfirmRequest, EmailRequest, LoginRequest, PhoneStatus, RegisterRequest, ResetPasswordRequest};
 use common::model::enums::SocialProvider;
 use common::model::error::ErrorCode;
-use common::routes::{ABS_CONFIRM, ABS_FORGOT_PASSWORD, ABS_LOGIN, ABS_LOGOUT, ABS_REGISTER, ABS_RESEND_CONFIRMATION, ABS_RESET_PASSWORD, ABS_SOCIAL_PROVIDERS, QUERY_LOGIN_ERROR, abs_social_start};
+use common::routes::{
+    ABS_CONFIRM, ABS_FORGOT_PASSWORD, ABS_LOGIN, ABS_LOGOUT, ABS_PHONE, ABS_REGISTER, ABS_RESEND_CONFIRMATION, ABS_RESET_PASSWORD, ABS_SOCIAL_PROVIDERS, QUERY_LOGIN_ERROR, abs_social_start,
+};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -12,10 +14,10 @@ use leptos_meta::Title;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_navigate, use_query_map};
 
-const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
-const LINK: &str = "text-brand underline";
+pub const BUTTON: &str = "rounded bg-brand px-4 py-2 text-paper disabled:opacity-50";
+pub const LINK: &str = "text-brand underline";
 
-type User = RwSignal<Option<AuthUser>>;
+pub type User = RwSignal<Option<AuthUser>>;
 
 /// The server knows the user from the session cookie and passes it to the browser in the page.
 pub fn provide_user() {
@@ -38,6 +40,7 @@ fn error_text(locale: Locale, code: ErrorCode) -> String {
         ErrorCode::InvalidEmail => td_string!(locale, auth.invalid_email).to_string(),
         ErrorCode::InvalidName => td_string!(locale, auth.invalid_name).to_string(),
         ErrorCode::InvalidPassword => td_string!(locale, auth.invalid_password).to_string(),
+        ErrorCode::InvalidPhone => td_string!(locale, auth.invalid_phone).to_string(),
         ErrorCode::InvalidCredentials => td_string!(locale, auth.invalid_credentials).to_string(),
         ErrorCode::EmailUnconfirmed => td_string!(locale, auth.email_unconfirmed).to_string(),
         ErrorCode::AccountSuspended => td_string!(locale, auth.account_suspended).to_string(),
@@ -45,20 +48,25 @@ fn error_text(locale: Locale, code: ErrorCode) -> String {
         ErrorCode::SocialLoginFailed => td_string!(locale, auth.social_login_failed).to_string(),
         ErrorCode::SocialEmailMissing => td_string!(locale, auth.social_email_missing).to_string(),
         ErrorCode::TooManyRequests => td_string!(locale, auth.too_many_requests).to_string(),
-        ErrorCode::InvalidRequest | ErrorCode::Unauthorized | ErrorCode::Forbidden | ErrorCode::NotFound | ErrorCode::AlreadyMember | ErrorCode::Internal => {
-            td_string!(locale, auth.internal).to_string()
-        }
+        ErrorCode::InvalidRequest
+        | ErrorCode::InvalidValue
+        | ErrorCode::Unauthorized
+        | ErrorCode::Forbidden
+        | ErrorCode::NotFound
+        | ErrorCode::AlreadyMember
+        | ErrorCode::Outdated
+        | ErrorCode::Internal => td_string!(locale, auth.internal).to_string(),
     }
 }
 
 #[derive(Clone, Copy)]
-struct FormState {
+pub struct FormState {
     pending: RwSignal<bool>,
     error: RwSignal<Option<ErrorCode>>,
 }
 
 impl FormState {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             pending: RwSignal::new(false),
             error: RwSignal::new(None),
@@ -66,7 +74,7 @@ impl FormState {
     }
 
     /// The user may leave the page before the answer arrives, hence `try_set`.
-    fn run<T: 'static>(self, call: impl Future<Output = Result<T, ErrorCode>> + 'static, done: impl FnOnce(T) + 'static) {
+    pub fn run<T: 'static>(self, call: impl Future<Output = Result<T, ErrorCode>> + 'static, done: impl FnOnce(T) + 'static) {
         if self.pending.get_untracked() {
             return;
         }
@@ -87,7 +95,7 @@ impl FormState {
 
 /// `method="post"` matters before hydration: the browser's default would put the password in the URL.
 #[component]
-fn Form(title: String, submit: String, state: FormState, #[prop(into)] on_submit: Callback<()>, children: Children) -> impl IntoView {
+pub fn Form(title: String, submit: String, state: FormState, #[prop(into)] on_submit: Callback<()>, children: Children) -> impl IntoView {
     let locale = expect_context::<Locale>();
     let handle = move |event: SubmitEvent| {
         event.prevent_default();
@@ -122,6 +130,20 @@ fn EmailField(value: RwSignal<String>) -> impl IntoView {
 }
 
 #[component]
+pub fn PhoneField(value: RwSignal<String>) -> impl IntoView {
+    let locale = expect_context::<Locale>();
+    view! {
+        <Field
+            label=td_string!(locale, auth.phone).to_string()
+            hint=td_string!(locale, auth.phone_hint).to_string()
+            kind="tel"
+            autocomplete="tel"
+            value
+        />
+    }
+}
+
+#[component]
 fn NewPasswordField(value: RwSignal<String>) -> impl IntoView {
     let locale = expect_context::<Locale>();
     view! {
@@ -137,12 +159,12 @@ fn NewPasswordField(value: RwSignal<String>) -> impl IntoView {
 
 /// Replaces a form once it has succeeded.
 #[component]
-fn Done(message: String, #[prop(optional)] login_link: bool) -> impl IntoView {
+fn Done(message: String, #[prop(optional, into)] login_href: Option<String>) -> impl IntoView {
     let locale = expect_context::<Locale>();
     view! {
         <div class="mx-auto flex max-w-sm flex-col gap-4" role="status">
             <p>{message}</p>
-            {login_link.then(|| view! { <a class=LINK href=Page::Login.path(locale)>{td_string!(locale, auth.login).to_string()}</a> })}
+            {login_href.map(|href| view! { <a class=LINK href=href>{td_string!(locale, auth.login).to_string()}</a> })}
         </div>
     }
 }
@@ -160,7 +182,7 @@ pub fn AccountMenu() -> impl IntoView {
     };
     move || match user.get() {
         Some(user) => view! {
-            <span>{user.first_name}</span>
+            <A href=Page::Account.path(locale)>{user.first_name}</A>
             <button on:click=log_out>{td_string!(locale, auth.logout).to_string()}</button>
         }
         .into_any(),
@@ -177,15 +199,23 @@ pub fn Login() -> impl IntoView {
     state.error.set(use_query_map().with_untracked(|query| query.get(QUERY_LOGIN_ERROR)).and_then(|code| code.parse().ok()));
     let resent = RwSignal::new(false);
     let navigate = use_navigate();
+    let welcome = is_welcome();
     let on_submit = move |()| {
         let navigate = navigate.clone();
         let request = LoginRequest {
             email: email.get_untracked(),
             password: password.get_untracked(),
         };
-        state.run(async move { client::post(ABS_LOGIN, &request).await }, move |signed_in| {
+        let call = async move {
+            let signed_in = client::post(ABS_LOGIN, &request).await?;
+            // Without an answer, the user can still verify their phone later.
+            let ask = welcome && client::get::<PhoneStatus>(ABS_PHONE).await.is_ok_and(|status| status.can_verify && !status.verified);
+            Ok((signed_in, ask))
+        };
+        state.run(call, move |(signed_in, ask)| {
             user.set(Some(signed_in));
-            navigate(Page::Home.path(locale), Default::default());
+            let next = if ask { Page::Account.welcome_path(locale) } else { Page::Home.path(locale).to_owned() };
+            navigate(&next, Default::default());
         });
     };
     let resend = move |_| {
@@ -214,6 +244,7 @@ pub fn Register() -> impl IntoView {
     let locale = expect_context::<Locale>();
     let (email, password) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
     let (first_name, last_name) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
+    let phone = RwSignal::new(String::new());
     let state = FormState::new();
     let done = RwSignal::new(false);
     let on_submit = move |()| {
@@ -222,6 +253,7 @@ pub fn Register() -> impl IntoView {
             password: password.get_untracked(),
             first_name: first_name.get_untracked(),
             last_name: last_name.get_untracked(),
+            phone: phone.get_untracked(),
             locale: locale.into(),
         };
         state.run(async move { client::post_empty(ABS_REGISTER, &request).await }, move |()| done.set(true));
@@ -232,6 +264,7 @@ pub fn Register() -> impl IntoView {
                 <Field label=td_string!(locale, auth.first_name).to_string() kind="text" autocomplete="given-name" value=first_name/>
                 <Field label=td_string!(locale, auth.last_name).to_string() kind="text" autocomplete="family-name" value=last_name/>
                 <EmailField value=email/>
+                <PhoneField value=phone/>
                 <NewPasswordField value=password/>
                 <SocialButtons/>
             </Form>
@@ -260,6 +293,10 @@ fn SocialButtons() -> impl IntoView {
     move || providers.get().into_iter().map(button).collect_view()
 }
 
+pub fn is_welcome() -> bool {
+    use_query_map().with_untracked(|query| query.get(QUERY_WELCOME)).is_some()
+}
+
 fn token_from_url() -> String {
     use_query_map().with_untracked(|query| query.get("token")).unwrap_or_default()
 }
@@ -276,7 +313,7 @@ pub fn Confirm() -> impl IntoView {
         state.run(async move { client::post_empty(ABS_CONFIRM, &request).await }, move |()| done.set(true));
     };
     view! {
-        <Show when=move || !done.get() fallback=move || view! { <Done message=td_string!(locale, auth.confirmed).to_string() login_link=true/> }>
+        <Show when=move || !done.get() fallback=move || view! { <Done message=td_string!(locale, auth.confirmed).to_string() login_href=Page::Login.welcome_path(locale)/> }>
             <Form title=td_string!(locale, auth.confirm_title).to_string() submit=td_string!(locale, auth.confirm).to_string() state on_submit>
                 ""
             </Form>
@@ -318,7 +355,7 @@ pub fn ResetPassword() -> impl IntoView {
         state.run(async move { client::post_empty(ABS_RESET_PASSWORD, &request).await }, move |()| done.set(true));
     };
     view! {
-        <Show when=move || !done.get() fallback=move || view! { <Done message=td_string!(locale, auth.password_changed).to_string() login_link=true/> }>
+        <Show when=move || !done.get() fallback=move || view! { <Done message=td_string!(locale, auth.password_changed).to_string() login_href=Page::Login.path(locale)/> }>
             <Form title=td_string!(locale, auth.reset_title).to_string() submit=td_string!(locale, auth.save).to_string() state on_submit>
                 <NewPasswordField value=password/>
             </Form>

@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sites SET status = $3 WHERE id = $1 AND organisation_id IS NOT DISTINCT FROM $2 AND status <> 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "site_status",
+            "kind": {
+              "Enum": [
+                "pending",
+                "active",
+                "inactive"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b36dfbeb4d4cb6d38449fdfad3e915f4699bf9b75aac985f6dab8d5b1afe1c8d"
+}

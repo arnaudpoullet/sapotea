@@ -1,5 +1,6 @@
+use super::access::Access;
 use super::auth::AuthUser;
-use super::enums::{Locale, OrganisationRole};
+use super::enums::Locale;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -16,14 +17,14 @@ pub struct BackofficeMe {
 pub struct Membership {
     pub organisation_id: Uuid,
     pub organisation_name: String,
-    pub role: OrganisationRole,
+    pub access: Access,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReceivedInvitation {
     pub id: Uuid,
     pub organisation_name: String,
-    pub role: OrganisationRole,
+    pub access: Access,
 }
 
 /// The people of one organisation.
@@ -39,13 +40,14 @@ pub struct Member {
     pub email: String,
     pub first_name: String,
     pub last_name: String,
-    pub role: OrganisationRole,
+    pub access: Access,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SentInvitation {
     pub id: Uuid,
     pub email: String,
+    pub access: Access,
 }
 
 /// An organisation as admins see it.
@@ -57,6 +59,9 @@ pub struct OrganisationSummary {
     /// Set until the owner accepts.
     pub invited_owner_email: Option<String>,
     pub member_count: i64,
+    /// Whether customers are offered it.
+    pub active: bool,
+    pub preferred: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,6 +70,15 @@ pub struct CreateOrganisationRequest {
     pub owner: InviteRequest,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InviteMemberRequest {
+    pub email: String,
+    /// The email's language, unless the address has an account.
+    pub locale: Locale,
+    pub access: Access,
+}
+
+/// Invites an owner.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InviteRequest {
     pub email: String,

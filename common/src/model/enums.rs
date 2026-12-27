@@ -16,9 +16,40 @@ pub enum Locale {
 #[strum(serialize_all = "snake_case")]
 #[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "organisation_role", rename_all = "snake_case"))]
 pub enum OrganisationRole {
-    /// Manages the members. Each organisation has one.
+    /// Runs the organisation. Each has one.
     Owner,
-    Member,
+    /// Receives, checks, packs and ships.
+    Operations,
+    Finance,
+    /// Answers customers. Changes nothing.
+    Support,
+    /// Hands parcels over at a pickup point.
+    PickupPoint,
+    /// Delivers to homes.
+    Courier,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "site_kind", rename_all = "snake_case"))]
+pub enum SiteKind {
+    Office,
+    Warehouse,
+    Hub,
+    /// Where customers collect parcels. Never belongs to one carrier, so that several can share it.
+    PickupPoint,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "site_status", rename_all = "snake_case"))]
+pub enum SiteStatus {
+    /// A pickup point that a carrier suggested, and that no admin has approved.
+    Pending,
+    Active,
+    Inactive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
@@ -28,6 +59,16 @@ pub enum OrganisationRole {
 pub enum SocialProvider {
     Google,
     Facebook,
+}
+
+/// How a parcel reaches the customer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "delivery_mode", rename_all = "snake_case"))]
+pub enum DeliveryMode {
+    Home,
+    PickupPoint,
 }
 
 impl SocialProvider {

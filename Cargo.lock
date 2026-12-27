@@ -35,6 +35,8 @@ dependencies = [
  "console_error_panic_hook",
  "leptos",
  "leptos_router",
+ "ui",
+ "uuid",
 ]
 
 [[package]]
@@ -366,6 +368,8 @@ dependencies = [
  "leptos_i18n",
  "leptos_i18n_build",
  "leptos_router",
+ "strum",
+ "ui",
  "uuid",
 ]
 
@@ -5605,6 +5609,17 @@ name = "ucd-trie"
 version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f20bdbfc9915686faa18fb5bbe8b4552778505defbf9f12289beefbc44092a6"
+
+[[package]]
+name = "ui"
+version = "0.1.0"
+dependencies = [
+ "common",
+ "leptos",
+ "leptos_router",
+ "serde",
+ "uuid",
+]
 
 [[package]]
 name = "unicase"

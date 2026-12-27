@@ -2,7 +2,7 @@
 
 mod test_utils;
 
-use common::model::enums::{OrganisationRole, SocialProvider};
+use common::model::enums::{DeliveryMode, OrganisationRole, SiteKind, SiteStatus, SocialProvider};
 use serde::Serialize;
 use sqlx::{Encode, PgPool, Postgres, Type, TypeInfo};
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,6 +37,9 @@ async fn rust_and_postgres_enums_match() {
     // List every Rust enum stored as a Postgres enum. A missing one fails the test.
     let mut rust = Labels::new();
     add::<OrganisationRole>(&mut rust, pool).await;
+    add::<DeliveryMode>(&mut rust, pool).await;
+    add::<SiteKind>(&mut rust, pool).await;
+    add::<SiteStatus>(&mut rust, pool).await;
     add::<SocialProvider>(&mut rust, pool).await;
 
     let rows: Vec<(String, String)> = sqlx::query_as(

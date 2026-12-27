@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO invitations (id, organisation_id, email, roles, all_sites) VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (organisation_id, lower(email)) DO UPDATE SET roles = EXCLUDED.roles, all_sites = EXCLUDED.all_sites\n             WHERE NOT 'owner' = ANY (invitations.roles)\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "invitations",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        {
+          "Custom": {
+            "name": "organisation_role[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "organisation_role",
+                  "kind": {
+                    "Enum": [
+                      "owner",
+                      "operations",
+                      "finance",
+                      "support",
+                      "pickup_point",
+                      "courier"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "96c41e6d5a2714b6766aab7fe2563b0ff72301b9ac9eb4625996fad63b9950de"
+}

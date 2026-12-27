@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM sites s\n           WHERE s.id = ANY ($2)\n             AND (s.organisation_id = $1 OR EXISTS (SELECT 1 FROM carrier_sites c WHERE c.organisation_id = $1 AND c.site_id = s.id))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2c564a398cc6b92ef68831ac278ef5e5d07c053a38aebc73849b860552f1c1f7"
+}

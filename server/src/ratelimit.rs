@@ -39,6 +39,12 @@ const MAILS_PER_IP: Limit = Limit {
     window_secs: HOUR,
 };
 
+const FORWARDS_PER_SENDER: Limit = Limit {
+    bucket: "forward-sender",
+    max: 10,
+    window_secs: HOUR,
+};
+
 /// Call before checking a password.
 pub async fn check_login(services: &Services, headers: &HeaderMap, email: &str) -> Result<(), ApiError> {
     if let Some(ip) = client_ip(headers) {
@@ -62,6 +68,11 @@ pub async fn check_mail(services: &Services, headers: &HeaderMap, email: &str) -
         count(services, MAILS_PER_IP, &ip.to_string()).await?;
     }
     count(services, MAILS_PER_EMAIL, &email.to_lowercase()).await
+}
+
+/// Whether to forward one more message from this sender to support.
+pub async fn allows_forwarding(services: &Services, sender: &str) -> Result<bool, ApiError> {
+    Ok(hit(services, FORWARDS_PER_SENDER, sender).await? <= FORWARDS_PER_SENDER.max)
 }
 
 async fn count(services: &Services, limit: Limit, key: &str) -> Result<(), ApiError> {

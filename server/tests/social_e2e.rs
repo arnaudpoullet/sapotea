@@ -9,6 +9,7 @@ use axum::{Json, Router};
 use common::dal::users::{self, NewUser};
 use common::model::enums::{Locale, SocialProvider};
 use common::model::organisation::BackofficeMe;
+use common::model::phone::Phone;
 use common::routes::*;
 use serde_json::{Value, json};
 use server::auth::social::{Endpoints, Social};
@@ -110,6 +111,7 @@ async fn register(app: &TestApp, confirmed: bool) -> Uuid {
         password_hash: "hash",
         first_name: "Mallory",
         last_name: "M",
+        phone: &Phone::parse("+221771234567").unwrap(),
         locale: Locale::Fr,
     };
     let subject = users::register(pool, &user).await.unwrap().unwrap();
@@ -173,6 +175,7 @@ async fn an_unconfirmed_account_loses_the_password_of_whoever_registered_it() {
     assert_eq!((user.id, user.first_name.as_str()), (id, "Ada"));
     let account = users::find_by_email(&app.services.pool, EMAIL).await.unwrap().unwrap();
     assert_eq!((account.password_hash, account.auth_version, account.confirmed), (None, 1, true));
+    assert_eq!(account.phone, None, "the number is whoever registered the address's");
 }
 
 #[tokio::test(flavor = "multi_thread")]

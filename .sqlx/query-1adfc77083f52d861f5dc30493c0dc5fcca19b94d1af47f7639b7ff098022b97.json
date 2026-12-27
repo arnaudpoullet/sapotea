@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE invitations SET email = $2 WHERE organisation_id = $1 AND 'owner' = ANY (roles)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1adfc77083f52d861f5dc30493c0dc5fcca19b94d1af47f7639b7ff098022b97"
+}

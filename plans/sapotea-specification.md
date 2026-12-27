@@ -1,6 +1,6 @@
 # Sapotea — product specification (MVP and core model)
 
-*Consolidated summary · 20 December 2026, updated 23 December 2026 (home delivery) · brainstorm between Arnaud and Claude, 1–23 December 2026. Supersedes `sapotea-mvp-scope.md`, `carrier-modules-gap-analysis.md` and `tracking-statuses.md`, which remain as working notes.*
+*Consolidated summary · 20 December 2026, updated 23 December 2026 (home delivery) and 27 December 2026 (decisions for the build) · brainstorm between Arnaud and Claude, 1–23 December 2026. Supersedes `sapotea-mvp-scope.md`, `carrier-modules-gap-analysis.md` and `tracking-statuses.md`, which remain as working notes.*
 
 ---
 
@@ -18,9 +18,9 @@ The platform has two sides of equal importance:
 - **The marketplace** (customers, shoppers, offers, payments).
 - **The carrier back-office**, a product in its own right: each carrier runs its operations there (reception, warehouse, expeditions, tracking, pricing, invoicing). Carriers will also be able to handle **their own direct clients** (e.g. someone sending their own luggage), the same way as Sapotea parcels, distinguished by a tag.
 
-**Vision:** many shoppers worldwide, several carriers, several origin countries and African destinations. **MVP:** France → Senegal, Senbagage only, Sapotea parcels only.
+**Vision:** many shoppers worldwide, several carriers, several origin countries and African destinations. **MVP:** France → Senegal, one partner carrier, Sapotea parcels only. That carrier may be Senbagage or another one: wherever this document names Senbagage, it means the partner carrier. Nothing in the product depends on which one it is.
 
-**Legal entity:** an existing Senegalese company, until a dedicated one is created. **Languages:** French and English. **Notifications:** WhatsApp.
+**Legal entity:** an existing Senegalese company, until a dedicated one is created. **Languages:** French and English. **Notifications:** WhatsApp, to users who verified their number. A verified number belongs to one account only, until an admin releases it. What people write to Sapotea on WhatsApp is forwarded to a support email address. Everyone else gets emails, and so does everyone while WhatsApp is not configured. Account emails (confirmation, password reset, invitations) are always emails.
 
 ---
 
@@ -28,10 +28,10 @@ The platform has two sides of equal importance:
 
 | Topic | Rule |
 |---|---|
-| Request | One product per request, quantity ≥ 1. Exact reference / URL; variants picked from scraped options, otherwise free text |
-| Product data | Product page scraped on the fly, cached and reused. Scraped price is a reference. Automated catalogue later |
+| Request | One product per request, quantity ≥ 1. Exact reference / URL; variants as free text in the MVP, picked from scraped options later |
+| Product data | **No scraping in the MVP.** Later: product page scraped on the fly, cached and reused, with the scraped price as a reference, then an automated catalogue |
 | Shoppers | Anyone can apply; each is checked personally before onboarding. Only trusted shoppers at launch. Suspended if issues recur |
-| Offer | Customer sees **one total price**. Shopper price + logistics price (logistics class of the partner, customs included) |
+| Offer | Customer sees **one total price**. Shopper price + logistics price (logistics class of the partner, customs included). The **shopper picks the logistics class** |
 | Logistics choice | Customer chooses among logistics options; Senbagage shown as preferred. MVP: Senbagage only |
 | Delivery mode | **Home delivery or pickup point**, chosen by the customer in the request (address or pickup point). Only carriers offering that mode in that zone can be chosen. Offers show the price and lead time for the chosen mode. **No switching** between home and pickup point after the offer is accepted |
 | Banned items | Those banned by the destination country; the shopper must refuse them |
@@ -50,7 +50,7 @@ The platform has two sides of equal importance:
 OPEN (offers arrive, each valid 24 h)     → EXPIRED after 7 days without an accepted offer
   → OFFER ACCEPTED, AWAITING PAYMENT      (closes to new offers)
   → PAID                                  (admin confirms the Wave / Orange Money transfer)
-  → AVAILABILITY CONFIRMED                (on-the-fly scrape checks the price) ── shopper advance
+  → AVAILABILITY CONFIRMED                (an admin may verify the price) ── shopper advance
   → ORDERED                               (store order reference; ≤ 12 h after payment)
   → [tracking statuses take over: section 5]
   → CLOSED                                (when all shippings are delivered)
@@ -79,7 +79,7 @@ Manual Wave / Orange Money transfers at first; card payments by API later. Money
 ### Shopper payouts
 
 - **Advance**, paid when availability is confirmed:
-    - item price **known for sure** → advance = item price × quantity. "Known for sure" = the price the shopper enters matches an on-the-fly scrape (±2%);
+    - item price **known for sure** → advance = item price × quantity. "Known for sure" = an admin verified the price the shopper enters (±2%). Later, a scrape does it;
     - otherwise → advance = 80% of the shopper's amount;
     - cap: never more than 92% of the shopper's amount, so the balance always covers the 8%. The offer form warns the shopper if their price would lose them money, and shows "you'll receive X now, Y later".
 - **Balance** = shopper's amount − advance − 8%, paid at the **release point**: the first confirmation by someone other than the shopper. With a carrier: when **all items** of the order have passed the carrier's reception check. Shopper self-delivery (later): when the customer collects with the code.
@@ -143,7 +143,7 @@ Rules:
 
 - At order time the shopper enters the store order reference; when the store ships, the tracking link.
 - Two kinds of link, both supported: a **carrier link** (number read from the URL) or a **store-hosted page** (the shopper types the number shown there; the link is kept for the customer).
-- The number is registered with **TrackingMore**, which pushes updates to a Sapotea webhook (signature check, duplicates ignored, daily safety-net poll). WhatsApp to the customer only on meaningful changes.
+- The number is registered with **TrackingMore**, which pushes updates to a Sapotea webhook (signature check, duplicates ignored, daily safety-net poll). TrackingMore is the first provider: switching to another, such as AfterShip, must be easy. WhatsApp to the customer only on meaningful changes.
 - One tracking link per order in the MVP; the model allows several.
 - Fallback when no trackable number exists: link kept for the customer, carrier updates manually.
 
@@ -158,10 +158,10 @@ Both modes are in the MVP, for any carrier.
 
 - **Carrier delivery offer:** each carrier declares which modes it offers (home, pickup point or both) per zone / city, with lead time. A customer can only choose a mode the carrier offers for their destination.
 - **Mode fixed per order:** set when the request is created, carried by the transport order. **No switching** between home and pickup point after the offer is accepted.
-- **Pickup points:** shared, several carriers can use the same pickup point. Pickup point staff see only the shippings for their site.
+- **Pickup points:** shared, several carriers can use the same pickup point. An admin creates them, or a carrier suggests one: it stays pending, linked to that carrier, until an admin approves it. Customers never see a pending one. Pickup point staff see only the shippings for their site.
 - **Home addresses (Senegal):** street address is often not enough. An address holds city, district, street / description, **landmarks** ("near the pharmacy…"), an optional **GPS pin** set by the customer, and a **phone number** for the courier.
 - **Courier:** a carrier user with the Courier role sees their deliveries of the day on a simple mobile view (address, map pin, call the customer) and enters the customer's delivery code to mark the shipping delivered.
-- **Failed home delivery** (customer absent, unreachable, wrong address): the courier records the attempt and reason; the customer is notified on WhatsApp to agree a new slot. Proposed: after 2 failed attempts, the shipping goes on hold and admin decides with the customer (no automatic switch to a pickup point, consistent with the no-switch rule). To confirm.
+- **Failed home delivery** (customer absent, unreachable, wrong address): the courier records the attempt and reason; the customer is notified on WhatsApp to agree a new slot. After 2 failed attempts, the shipping goes on hold and admin decides with the customer (no automatic switch to a pickup point, consistent with the no-switch rule).
 
 ---
 
@@ -178,7 +178,7 @@ Two fields: **phase** and **status**; codes prefixed by phase; labels are transl
 | Préparation | En préparation | `PREP_PACKING` | Shipping | Carrier staff |
 | Transport | Expédié | `TRANSPORT_SHIPPED` | Shipping | Expedition departed |
 | Transport | En transit | `TRANSPORT_IN_TRANSIT` | Shipping | Expedition / carrier |
-| Transport | Arrivé au Sénégal | `TRANSPORT_ARRIVED` | Shipping | Expedition arrived |
+| Transport | Arrivé à destination | `TRANSPORT_ARRIVED` | Shipping | Expedition arrived |
 | Livraison | En cours de livraison | `DELIVERY_IN_PROGRESS` | Shipping | Carrier staff: out for delivery (home) or transfer to the pickup point |
 | Livraison | Disponible au point de retrait | `DELIVERY_READY_FOR_PICKUP` | Shipping | Pickup point staff (pickup mode only) |
 | Livraison | Livré | `DELIVERY_DELIVERED` | Shipping | Courier or pickup point staff entering the customer's delivery code |
@@ -191,7 +191,7 @@ A failed home delivery attempt is an **incident** on *En cours de livraison* (se
 
 The transport order shows the least advanced status of its items / shippings. Expeditions have their own internal statuses (planned, loading, departed, arrived, closed).
 
-**Proposed, to confirm:** neutral code "arrived at destination" with the country in the label; *En dédouanement* (`TRANSPORT_CUSTOMS`) if customs is a visible step.
+The arrival status is neutral, and its label may show the country. There is no customs status.
 
 **Exceptions** (failed check, class difference to pay, on hold, lost, damaged, not found, wrong code attempts, failed home delivery attempt…): proposed as an **incident flag** next to the status, so the progress bar never goes backwards. To be defined.
 
@@ -273,7 +273,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 
 ### Customer front-office
 
-- Sign up / log in (phone for WhatsApp, email)
+- Sign up / log in with email; phone number, optionally verified by sending Sapotea a WhatsApp message
 - New request: store, URL / reference, variant, quantity, **delivery mode**: home (address with landmarks, optional GPS pin, phone) or pickup point (chosen from those available for the destination)
 - My requests: status, time left (7 days), offers with time left to accept (24 h)
 - Offers: one total, shopper's rating / history, logistics option and lead time
@@ -306,9 +306,9 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 ### Sapotea admin
 
 - Requests filtered by state (incl. tracking states), sorted by time in state; full history
-- Stores and products (edit scraped data, trigger a scrape)
+- Stores and products (later: edit scraped data, trigger a scrape)
 - Shopper approval and suspension; count of orders without tracking
-- Carriers, sites, pickup points, users and roles
+- Carriers (active or not, preferred), sites, pickup points (approve or reject suggestions), users and roles, verified phone numbers (release)
 - Payment reconciliation: incoming payments, payouts, refunds, monthly carrier invoices
 - Holds and disputes: notes and resolution (release, partial payout, refund, close)
 - Tracker override (re-enter number, change carrier, stop); delivery code unlock / override
@@ -330,7 +330,7 @@ Every carrier-owned row carries its `organization_id` (tenant isolation); shared
 
 1. **Identity & organisation:** Organization (Sapotea, carriers), Site (type: office, warehouse, hub, pickup point; owner nullable), CarrierSite (shared pickup points), User, Membership (user, organisation, site scope, roles), Role, Permission, AuditLog
 2. **Marketplace:** Store, Product, Request (quantity, open_until, status, status_since, on_hold), Offer (expires_at, price quote), AvailabilityConfirmation (actual price, price_verified, order_deadline), StoreOrder (store order reference), Review (later)
-3. **Logistics:** Party, Address (city, district, description, landmarks, GPS pin, phone), CarrierDeliveryZone (carrier, zone / city, delivery mode home or pickup point, lead time, active), TransportOrder (source tag, sender, recipient, **delivery mode: home | pickup point**, destination address or pickup site, transport mode air / sea, price quote, status), Shipping (number, delivery code hash, attempts, assigned courier, status), DeliveryAttempt (shipping, courier, time, result, reason), Container (barcode, weight, dimensions), Item (barcode, weight, dimensions, parcel type, site, status), ReceptionCheck (result: ok, class mismatch, issue; measured weight, notes, photos), Expedition (mode, transporter, AWB / B/L, hubs, dates, status), Label, Tracker (inbound: link, link type, carrier, number, number source, TrackingMore id), TrackingEvent (on item; source: carrier API, internal scan, container, shipping, expedition, manual), move history
+3. **Logistics:** Party, Address (city, district, description, landmarks, GPS pin, phone), CarrierDeliveryZone (carrier, zone / city, delivery mode home or pickup point, lead time, active), TransportOrder (source tag, sender, recipient, **delivery mode: home | pickup point**, destination address or pickup site, transport mode air / sea, price quote, status), Shipping (number, delivery code hash, attempts, assigned courier, status), DeliveryAttempt (shipping, courier, time, result, reason), Container (barcode, weight, dimensions), Item (barcode, weight, dimensions, parcel type, site, status), ReceptionCheck (result: ok, class mismatch, issue; measured weight, notes, photos), Expedition (mode, transporter, AWB / B/L, hubs, dates, status), Label, Tracker (inbound: link, link type, carrier, number, number source, tracking provider and its id), TrackingEvent (on item; source: carrier API, internal scan, container, shipping, expedition, manual), move history
 4. **Pricing:** ParcelType, RateCard, RateRule, Surcharge, LogisticsClass, PriceQuote
 5. **Money:** LedgerAccount, LedgerEntry (every movement), Payment (real money: Wave, OM, bank; kind: customer payment, advance, balance, carrier, refund, class difference; advance rule; fee paid by Sapotea; status: due, withheld, sent, cancelled), Invoice, InvoiceLine
 6. **Issues:** Hold (blocks money), Claim / Dispute (type, evidence, liable party, resolution; no declared value)
@@ -363,9 +363,8 @@ Every carrier-owned row carries its `organization_id` (tenant isolation); shared
 1. **Legal:** terms of use, privacy policy, invoicing under the Senegalese company.
 2. **Senbagage's pricing:** method per parcel type, volumetric divisor, minimums, surcharges.
 3. **Shared pickup points:** who runs them, and does the platform pay or invoice them?
-4. **Tracking statuses to confirm:** neutral "arrived at destination", *Disponible au point de retrait*, *En dédouanement*.
+4. **Tracking status to confirm:** *Disponible au point de retrait*.
 5. **Exception statuses / incident flags:** to define.
 6. **Roles:** to finalise.
 7. **Fees check:** confirm the 8% covers Wave / Orange Money / bank fees.
 8. **Senbagage's last mile:** does it offer home delivery, pickup points or both, in which zones, and at what extra cost?
-9. **Failed home delivery:** confirm the proposed rule (2 attempts, then on hold and admin decides).

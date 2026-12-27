@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT commission_bps, advance_bps, price_tolerance_bps, request_open_hours, offer_valid_hours, order_deadline_hours,\n                delivery_code_digits, delivery_code_attempts, delivery_attempts\n         FROM settings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "commission_bps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "commission_bps"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "advance_bps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "advance_bps"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "price_tolerance_bps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "price_tolerance_bps"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "request_open_hours",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "request_open_hours"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "offer_valid_hours",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "offer_valid_hours"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "order_deadline_hours",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "order_deadline_hours"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "delivery_code_digits",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "delivery_code_digits"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "delivery_code_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "delivery_code_attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "delivery_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "delivery_attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "274a9c2d0f2934eca58ff30d0e1e914ab8618546c4197409810bcc38c8f18184"
+}

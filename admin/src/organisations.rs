@@ -1,12 +1,15 @@
-use crate::session::{BUTTON, INPUT, error_text};
+use crate::session::error_text;
 use common::client;
+use common::model::carrier::CarrierStatus;
 use common::model::enums::Locale;
 use common::model::error::ErrorCode;
 use common::model::organisation::{CreateOrganisationRequest, InviteRequest, OrganisationSummary};
-use common::routes::{ABS_ADMIN_ORGANISATIONS, abs_owner_invitation};
+use common::routes::{ABS_ADMIN_ORGANISATIONS, abs_carrier_status, abs_owner_invitation};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use ui::style::{BUTTON, INPUT};
+use uuid::Uuid;
 
 #[component]
 pub fn Organisations() -> impl IntoView {
@@ -65,9 +68,19 @@ pub fn Organisations() -> impl IntoView {
             }
         });
     };
+    let set_status = move |id: Uuid, status: CarrierStatus| {
+        error.set(None);
+        spawn_local(async move {
+            if let Err(code) = client::put_empty(&abs_carrier_status(id), &status).await {
+                error.set(Some(code));
+            }
+            refresh();
+        });
+    };
     Effect::new(move |_| refresh());
 
     let row = move |organisation: OrganisationSummary| {
+        let OrganisationSummary { id, active, preferred, .. } = organisation;
         let owner = match (organisation.owner_email.clone(), organisation.invited_owner_email.clone()) {
             (Some(email), _) => view! { <span>{email}</span> }.into_any(),
             (None, Some(email)) => {
@@ -82,11 +95,14 @@ pub fn Organisations() -> impl IntoView {
                 <span class="grow font-bold">{organisation.name}</span>
                 {owner}
                 <span>{organisation.member_count} " people"</span>
+                <label><input type="checkbox" checked=active on:change=move |_| set_status(id, CarrierStatus { active: !active, preferred })/> " Active"</label>
+                <label><input type="checkbox" checked=preferred on:change=move |_| set_status(id, CarrierStatus { active, preferred: !preferred })/> " Preferred"</label>
             </li>
         }
     };
     view! {
-        <h1 class="text-3xl">"Organisations"</h1>
+        <h1 class="text-3xl">"Carriers"</h1>
+        <p>"Customers are only offered active carriers. Preferred ones come first."</p>
         <ul class="my-4 flex max-w-3xl flex-col gap-4">{move || list.get().into_iter().map(row).collect_view()}</ul>
         <form class="flex max-w-3xl flex-wrap items-end gap-4" on:submit=create>
             <label class="flex flex-col gap-1">"Name" <input class=INPUT required bind:value=name/></label>

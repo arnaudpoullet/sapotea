@@ -1,7 +1,7 @@
 //! Calls to the API from the three front-ends.
 
 use crate::model::error::{ErrorCode, ErrorResponse};
-use gloo_net::http::{Request, Response};
+use gloo_net::http::{Request, RequestBuilder, Response};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -23,18 +23,23 @@ pub async fn get<T: DeserializeOwned>(path: &str) -> Result<T, ErrorCode> {
 }
 
 pub async fn post<T: DeserializeOwned>(path: &str, body: &impl Serialize) -> Result<T, ErrorCode> {
-    send(path, body).await?.json().await.map_err(unexpected)
+    send(Request::post(path), body).await?.json().await.map_err(unexpected)
 }
 
 /// For endpoints that answer without a body.
 pub async fn post_empty(path: &str, body: &impl Serialize) -> Result<(), ErrorCode> {
-    send(path, body).await.map(|_| ())
+    send(Request::post(path), body).await.map(|_| ())
+}
+
+/// For endpoints that answer without a body.
+pub async fn put_empty(path: &str, body: &impl Serialize) -> Result<(), ErrorCode> {
+    send(Request::put(path), body).await.map(|_| ())
 }
 
 pub async fn delete(path: &str) -> Result<(), ErrorCode> {
     checked(Request::delete(path).send().await).await.map(|_| ())
 }
 
-async fn send(path: &str, body: &impl Serialize) -> Result<Response, ErrorCode> {
-    checked(Request::post(path).json(body).map_err(unexpected)?.send().await).await
+async fn send(request: RequestBuilder, body: &impl Serialize) -> Result<Response, ErrorCode> {
+    checked(request.json(body).map_err(unexpected)?.send().await).await
 }

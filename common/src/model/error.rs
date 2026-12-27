@@ -11,6 +11,10 @@ pub enum ErrorCode {
     InvalidEmail,
     InvalidName,
     InvalidPassword,
+    /// Usually written without its country code.
+    InvalidPhone,
+    /// A form holds a value that its rules forbid.
+    InvalidValue,
     InvalidCredentials,
     EmailUnconfirmed,
     AccountSuspended,
@@ -20,6 +24,8 @@ pub enum ErrorCode {
     Forbidden,
     NotFound,
     AlreadyMember,
+    /// Someone changed it since the client loaded it.
+    Outdated,
     SocialLoginFailed,
     /// The provider did not share an address that it has verified.
     SocialEmailMissing,

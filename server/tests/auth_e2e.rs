@@ -3,14 +3,15 @@ mod test_utils;
 use axum::http::{StatusCode, header};
 use axum::response::Response;
 use common::dal::users;
-use common::model::auth::{ConfirmRequest, EmailRequest, LoginRequest, RegisterRequest, ResetPasswordRequest};
+use common::model::auth::{ConfirmRequest, EmailRequest, LoginRequest, RegisterRequest, ResetPasswordRequest, UpdatePhoneRequest};
 use common::model::enums::Locale;
-use common::model::error::{ErrorCode, ErrorResponse};
+use common::model::error::ErrorCode;
 use common::model::organisation::BackofficeMe;
 use common::routes::*;
-use test_utils::{TestApp, assert_status, session_cookie, text, token_in};
+use test_utils::{TestApp, assert_error, assert_status, put, session_cookie, text, token_in};
 
 const EMAIL: &str = "ada@example.com";
+const PHONE: &str = "+221 77 123 45 67";
 const PASSWORD: &str = "correct horse";
 
 async fn register_as(app: &TestApp, email: &str, password: &str, first_name: &str) -> Response {
@@ -19,6 +20,7 @@ async fn register_as(app: &TestApp, email: &str, password: &str, first_name: &st
         password: password.into(),
         first_name: first_name.into(),
         last_name: "Lovelace".into(),
+        phone: PHONE.into(),
         locale: Locale::En,
     };
     app.post(ABS_REGISTER, &request).await
@@ -62,11 +64,6 @@ async fn signed_in(app: &TestApp) -> String {
     session_cookie(&login(app, EMAIL, PASSWORD).await)
 }
 
-async fn assert_error(response: Response, status: StatusCode, code: ErrorCode) {
-    assert_eq!(response.status(), status);
-    assert_eq!(serde_json::from_str::<ErrorResponse>(&text(response).await).unwrap().code, code);
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn registers_confirms_and_logs_in() {
     let app = TestApp::new().await;
@@ -96,6 +93,45 @@ async fn registration_is_validated() {
         assert_error(register_as(&app, email, password, name).await, StatusCode::UNPROCESSABLE_ENTITY, code).await;
     }
     assert_eq!(app.email_count().await, 0);
+}
+
+async fn phone(app: &TestApp, cookie: &str) -> Option<String> {
+    let me: BackofficeMe = serde_json::from_str(&text(app.get(ABS_BACKOFFICE_ME, Some(cookie)).await).await).unwrap();
+    me.user.phone.map(|phone| phone.as_str().to_owned())
+}
+
+async fn put_phone(app: &TestApp, cookie: &str, phone: &str) -> Response {
+    put(app, ABS_PHONE, cookie, &UpdatePhoneRequest { phone: phone.into() }).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_is_required_and_belongs_to_whoever_proved_the_address() {
+    let app = TestApp::new().await;
+    let local = RegisterRequest {
+        email: EMAIL.into(),
+        password: PASSWORD.into(),
+        first_name: "Ada".into(),
+        last_name: "Lovelace".into(),
+        phone: "77 123 45 67".into(),
+        locale: Locale::En,
+    };
+    assert_error(app.post(ABS_REGISTER, &local).await, StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::InvalidPhone).await;
+
+    let cookie = signed_in(&app).await;
+    assert_eq!(phone(&app, &cookie).await.as_deref(), Some("+221771234567"));
+    assert_status(&put_phone(&app, &cookie, "0033 6 12 34 56 78").await, StatusCode::NO_CONTENT);
+    assert_eq!(phone(&app, &cookie).await.as_deref(), Some("+33612345678"));
+    assert_error(put_phone(&app, &cookie, "0612345678").await, StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::InvalidPhone).await;
+    assert_error(put_phone(&app, "", PHONE).await, StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized).await;
+
+    // Mallory registers Grace's address with their own number. Grace then resets the password.
+    register_as(&app, "grace@example.com", PASSWORD, "Mallory").await;
+    app.next_email().await;
+    app.post(ABS_FORGOT_PASSWORD, &EmailRequest { email: "grace@example.com".into() }).await;
+    let token = token_in(&app.next_email().await);
+    assert_status(&reset(&app, &token, "a new password").await, StatusCode::NO_CONTENT);
+    let cookie = session_cookie(&login(&app, "grace@example.com", "a new password").await);
+    assert_eq!(phone(&app, &cookie).await, None);
 }
 
 #[tokio::test(flavor = "multi_thread")]

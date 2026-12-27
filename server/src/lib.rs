@@ -1,3 +1,4 @@
+pub mod audit;
 pub mod auth;
 pub mod db;
 pub mod email;
@@ -9,6 +10,7 @@ pub mod ratelimit;
 pub mod router;
 pub mod security;
 pub mod services;
+pub mod whatsapp;
 
 rust_i18n::i18n!("locales", fallback = "fr");
 

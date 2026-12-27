@@ -19,11 +19,11 @@
 ## SPAs
 
 - The SPA is public static files and holds no secrets. The API authorizes every request.
-- On mount, fetch the auth-gate endpoint (`/api/backoffice/me` or `/api/admin/me`). When signed out, show the SPA's own login form in place (`session.rs`), which keeps the URL.
+- On mount, fetch the auth-gate endpoint (`/api/backoffice/me` or `/api/admin/me`). When signed out, show the SPA's own login form in place (`ui::session::Gate`), which keeps the URL.
 - Put all HTTP calls in `api.rs`, using `gloo_net`, the `ABS_*` constants, and `common` types. Surface errors to the user. Don't swallow them into `None`.
 - Use `leptos_router` so that links, back and forward, and deep links work.
 - Keep state in one `Copy` `Store` of `RwSignal`s, provided through context.
-- Don't build a shared UI library until duplication justifies it.
+- Put a component in [`ui`](architecture.md#the-ui-crate) once both SPAs use it, and not before.
 - Support dark mode with a `data-mode` attribute on `<html>`, saved to `localStorage`.
 
 ## Translations
@@ -71,11 +71,13 @@ cd backoffice && trunk serve        # http://localhost:8081/backoffice/
 cd admin && trunk serve             # http://localhost:8082/admin/
 ```
 
+Run the server that `cargo leptos` built last. `cargo` commands for the whole workspace replace `target/debug/server` with one that has other Leptos features, and every page then crashes during hydration.
+
 To test installation, build a SPA into the server's site and open it on port 3000: `cd backoffice && trunk build --dist ../target/site/backoffice`.
 
 ## Styling
 
 - Tailwind v4: no `tailwind.config.js`. Define tokens in `@theme`.
-- The front-office entry is `input.css`. Each SPA has its own `tailwind.css` with `@source "./src/**/*.rs"`.
+- The front-office entry is `input.css`. Each SPA has its own `tailwind.css`, whose `@source` lines cover its own `src` and that of `ui`.
 - Pin the Tailwind CLI: `LEPTOS_TAILWIND_VERSION` for cargo-leptos, `[tools]` in `Trunk.toml`.
 - Self-host subset `.woff2` fonts with `font-display: swap`.

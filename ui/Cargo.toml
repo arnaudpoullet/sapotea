@@ -1,0 +1,13 @@
+[package]
+name = "ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# The SPAs enable `csr`, only for WASM: enabling it here would leak it into the server's build.
+[dependencies]
+common = { workspace = true, features = ["wasm"] }
+leptos = { workspace = true }
+leptos_router = { workspace = true }
+serde = { workspace = true }
+uuid = { workspace = true }

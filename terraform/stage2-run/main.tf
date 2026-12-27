@@ -7,10 +7,18 @@ locals {
     google   = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]
     facebook = ["FACEBOOK_APP_ID", "FACEBOOK_APP_SECRET"]
   }
+  whatsapp_secrets = [
+    "WHATSAPP_ACCESS_TOKEN",
+    "WHATSAPP_APP_SECRET",
+    "WHATSAPP_NUMBER",
+    "WHATSAPP_PHONE_NUMBER_ID",
+    "WHATSAPP_VERIFY_TOKEN",
+  ]
   # The secret of DATABASE_URL is sapotea-database_url.
   secrets = toset(concat(
     ["DATABASE_URL", "COOKIE_KEY", "JWT_SECRET", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY"],
     flatten([for provider in var.social_providers : local.social_secrets[provider]]),
+    var.whatsapp_enabled ? local.whatsapp_secrets : [],
   ))
   settings = {
     ASSETS_BUCKET             = "${var.project_id}-assets"
@@ -18,6 +26,7 @@ locals {
     SCHEDULER_SERVICE_ACCOUNT = data.google_service_account.scheduler.email
     SES_FROM_EMAIL            = var.email_from
     SES_SMTP_HOST             = var.ses_smtp_host
+    WHATSAPP_SUPPORT_EMAIL    = var.whatsapp_support_email
   }
 }
 

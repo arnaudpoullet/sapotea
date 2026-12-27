@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO countries (code, currency, origin, destination) SELECT $1, code, $3, $4 FROM currencies WHERE code = $2\n         ON CONFLICT (code) DO UPDATE SET currency = EXCLUDED.currency, origin = EXCLUDED.origin, destination = EXCLUDED.destination",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8359a6ad83b56600cb747a9eb4a4cedf5e1b41415ed8aa8c3401d2518491f31"
+}

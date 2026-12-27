@@ -39,7 +39,7 @@ jobs:
       - run: cargo clippy -p app --features ssr --all-targets -- -D warnings
       - run: cargo clippy -p app --features hydrate --target wasm32-unknown-unknown -- -D warnings
       - run: cargo clippy -p server --all-targets -- -D warnings
-      - run: cargo clippy -p backoffice -p admin --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo clippy -p ui -p backoffice -p admin --target wasm32-unknown-unknown -- -D warnings
 
   test:
     name: Test

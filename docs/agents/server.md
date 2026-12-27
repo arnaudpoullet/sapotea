@@ -4,7 +4,7 @@
 
 - Each handler module exports a `*_routes()` function that registers relative `PATH_*` constants.
 - `main.rs` merges them and nests each group once under its base constant.
-- Wrap the whole `ADMIN_BASE` router in `require_admin` and the whole `BACKOFFICE_BASE` router in `require_user`. `require_user` only guards `/me` and accepting an invitation: every other back-office route must be nested under `PATH_ORGANISATION`, behind `require_member`, and behind `require_owner` if only the owner may use it.
+- Wrap the whole `ADMIN_BASE` router in `require_admin` and the whole `BACKOFFICE_BASE` router in `require_user`. `require_user` only guards `/me` and accepting an invitation: every other back-office route must be nested under `PATH_ORGANISATION`, behind `require_member`, then behind `from_fn_with_state(Permission::…, require_permission)`.
 - Inject shared resources as one `Extension<Services>`. The router state is `LeptosOptions`, because `leptos_axum` needs it.
 - A handler extracts, validates, calls the DAL, and maps to a shared response type.
 
@@ -52,9 +52,14 @@
 
 ## Organisations
 
-- Only an admin creates an organisation, by inviting its owner. Each has one owner, who invites and removes members. A user can belong to several.
+- Only an admin creates an organisation, by inviting its owner. Each has one owner, who invites and removes members and gives them their roles. A user can belong to several.
+- Every change is audited: open it with `audit::begin`, and end it with `audit::commit`, which writes the entry in the same transaction. An entry never holds an email address or a phone number.
 - An invitation belongs to an email address. Whoever confirmed that address sees it in the back-office and accepts it, so the emailed link carries no token. It does not expire, but it can be cancelled.
-- Membership and role are read from the database on each request.
+- Members hold one or more fixed roles (`OrganisationRole`). `common/src/model/access.rs` says which `Permission`s each grants. Check permissions, never roles, except for the rule of one owner.
+- A member's roles may be limited to some sites. `all_sites` says whether there is a limit, never an empty list, so losing the last site leaves access to none. List sites with `sites::visible`, which applies the limit.
+- Offices, warehouses and hubs belong to a carrier. A pickup point belongs to none: carriers are linked to it, and only an admin changes it. A carrier may suggest one, which stays pending until an admin approves it. The approval sends back the details that the admin saw, and fails with `outdated` if the carrier has changed them since.
+- Customers are only offered carriers from `carriers::serving`: activated by an admin, with a delivery zone for the city and mode and, to collect, an active pickup point there.
+- Membership and access are read from the database on each request.
 - Accept a `next` redirect only if it is a local path.
 
 ## Email

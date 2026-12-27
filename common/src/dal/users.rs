@@ -1,6 +1,7 @@
 use crate::model::auth::AuthUser;
 use crate::model::enums::Locale;
-use sqlx::PgPool;
+use crate::model::phone::Phone;
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
 pub struct NewUser<'a> {
@@ -9,6 +10,7 @@ pub struct NewUser<'a> {
     pub password_hash: &'a str,
     pub first_name: &'a str,
     pub last_name: &'a str,
+    pub phone: &'a Phone,
     pub locale: Locale,
 }
 
@@ -22,6 +24,7 @@ pub struct Account {
     pub last_name: String,
     pub locale: Locale,
     pub admin: bool,
+    pub phone: Option<Phone>,
     pub auth_version: i32,
     pub confirmed: bool,
     pub suspended: bool,
@@ -36,6 +39,7 @@ impl From<Account> for AuthUser {
             last_name,
             locale,
             admin,
+            phone,
             ..
         } = account;
         Self {
@@ -45,6 +49,7 @@ impl From<Account> for AuthUser {
             last_name,
             locale,
             admin,
+            phone,
         }
     }
 }
@@ -61,13 +66,15 @@ pub struct TokenSubject {
 pub async fn register(pool: &PgPool, user: &NewUser<'_>) -> Result<Option<TokenSubject>, sqlx::Error> {
     sqlx::query_as!(
         TokenSubject,
-        r#"INSERT INTO users (id, email, password_hash, first_name, last_name, locale)
-           VALUES ($1, $2, $3, $4, $5, $6)
+        r#"INSERT INTO users (id, email, password_hash, first_name, last_name, locale, phone)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
            ON CONFLICT (lower(email)) DO UPDATE
                SET password_hash = EXCLUDED.password_hash,
                    first_name = EXCLUDED.first_name,
                    last_name = EXCLUDED.last_name,
                    locale = EXCLUDED.locale,
+                   phone = EXCLUDED.phone,
+                   phone_verified_at = NULL,
                    auth_version = users.auth_version + 1
                WHERE users.confirmed_at IS NULL
            RETURNING id, auth_version"#,
@@ -77,6 +84,7 @@ pub async fn register(pool: &PgPool, user: &NewUser<'_>) -> Result<Option<TokenS
         user.first_name,
         user.last_name,
         user.locale as Locale,
+        user.phone.as_str(),
     )
     .fetch_optional(pool)
     .await
@@ -85,7 +93,7 @@ pub async fn register(pool: &PgPool, user: &NewUser<'_>) -> Result<Option<TokenS
 pub async fn find_by_email(pool: &PgPool, email: &str) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
-        r#"SELECT id, email, password_hash, first_name, last_name, locale AS "locale: Locale", admin, auth_version,
+        r#"SELECT id, email, password_hash, first_name, last_name, locale AS "locale: Locale", admin, phone AS "phone: Phone", auth_version,
                   confirmed_at IS NOT NULL AS "confirmed!", suspended_at IS NOT NULL AS "suspended!"
            FROM users WHERE lower(email) = lower($1)"#,
         email,
@@ -98,7 +106,7 @@ pub async fn find_by_email(pool: &PgPool, email: &str) -> Result<Option<Account>
 pub async fn find_for_session(pool: &PgPool, id: Uuid, auth_version: i32) -> Result<Option<AuthUser>, sqlx::Error> {
     sqlx::query_as!(
         AuthUser,
-        r#"SELECT id, email, first_name, last_name, locale AS "locale: Locale", admin
+        r#"SELECT id, email, first_name, last_name, locale AS "locale: Locale", admin, phone AS "phone: Phone"
            FROM users WHERE id = $1 AND auth_version = $2 AND confirmed_at IS NOT NULL AND suspended_at IS NULL"#,
         id,
         auth_version,
@@ -116,11 +124,14 @@ pub async fn confirm(pool: &PgPool, id: Uuid, auth_version: i32) -> Result<bool,
 }
 
 /// Sets the password and revokes every session and link, including the one used.
-/// The link proves who owns the address, so it also confirms the account.
+/// The link proves who owns the address, so it also confirms the account. Whoever registered an
+/// unconfirmed one may be someone else, so their phone number goes.
 pub async fn reset_password(pool: &PgPool, id: Uuid, auth_version: i32, password_hash: &str) -> Result<bool, sqlx::Error> {
     let result = sqlx::query!(
         r#"UPDATE users
-           SET password_hash = $3, auth_version = auth_version + 1, confirmed_at = COALESCE(confirmed_at, now())
+           SET password_hash = $3, auth_version = auth_version + 1, confirmed_at = COALESCE(confirmed_at, now()),
+               phone = CASE WHEN confirmed_at IS NULL THEN NULL ELSE phone END,
+               phone_verified_at = CASE WHEN confirmed_at IS NULL THEN NULL ELSE phone_verified_at END
            WHERE id = $1 AND auth_version = $2"#,
         id,
         auth_version,
@@ -129,6 +140,41 @@ pub async fn reset_password(pool: &PgPool, id: Uuid, auth_version: i32, password
     .execute(pool)
     .await?;
     Ok(result.rows_affected() == 1)
+}
+
+/// The new number is unverified, and a code made for the earlier one stops working.
+/// Returns `false`, and changes nothing, if the user has it already.
+pub async fn set_phone(connection: &mut PgConnection, user_id: Uuid, phone: &Phone) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query!(
+        "UPDATE users SET phone = $2, phone_verified_at = NULL WHERE id = $1 AND phone IS DISTINCT FROM $2",
+        user_id,
+        phone.as_str()
+    )
+    .execute(&mut *connection)
+    .await?;
+    if result.rows_affected() == 0 {
+        return Ok(false);
+    }
+    sqlx::query!("DELETE FROM phone_verifications WHERE user_id = $1", user_id).execute(connection).await?;
+    Ok(true)
+}
+
+/// Lets another account verify this number. Returns the user who had verified it.
+pub async fn release_phone(executor: impl PgExecutor<'_>, phone: &Phone) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "UPDATE users SET phone_verified_at = NULL WHERE phone = $1 AND phone_verified_at IS NOT NULL RETURNING id",
+        phone.as_str()
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// The user's number, and whether it is verified.
+pub async fn phone(executor: impl PgExecutor<'_>, user_id: Uuid) -> Result<(Option<Phone>, bool), sqlx::Error> {
+    let row = sqlx::query!(r#"SELECT phone AS "phone: Phone", phone_verified_at IS NOT NULL AS "verified!" FROM users WHERE id = $1"#, user_id)
+        .fetch_one(executor)
+        .await?;
+    Ok((row.phone, row.verified))
 }
 
 /// Returns whether a confirmed account has this address.

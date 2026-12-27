@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET phone = $2, phone_verified_at = NULL WHERE id = $1 AND phone IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b8750e759d886309ee5c58d4d7dcfd52bc2aa1456e022391e05d4bba4321d3c6"
+}

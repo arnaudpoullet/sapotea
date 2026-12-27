@@ -13,6 +13,11 @@ pub const CONFIRM_FR: &str = "confirmer";
 pub const CONFIRM_EN: &str = "confirm";
 pub const RESET_FR: &str = "nouveau-mot-de-passe";
 pub const RESET_EN: &str = "reset-password";
+pub const ACCOUNT_FR: &str = "compte";
+pub const ACCOUNT_EN: &str = "account";
+
+/// Marks the first login after confirming an address, which may lead to verifying the phone.
+pub const QUERY_WELCOME: &str = "welcome";
 
 impl From<common::model::enums::Locale> for Locale {
     fn from(locale: common::model::enums::Locale) -> Self {
@@ -41,10 +46,20 @@ pub enum Page {
     Confirm,
     ForgotPassword,
     ResetPassword,
+    Account,
 }
 
 impl Page {
-    const ALL: [Self; 7] = [Self::Home, Self::About, Self::Login, Self::Register, Self::Confirm, Self::ForgotPassword, Self::ResetPassword];
+    const ALL: [Self; 8] = [
+        Self::Home,
+        Self::About,
+        Self::Login,
+        Self::Register,
+        Self::Confirm,
+        Self::ForgotPassword,
+        Self::ResetPassword,
+        Self::Account,
+    ];
 
     pub fn path(self, locale: Locale) -> &'static str {
         match (self, locale) {
@@ -62,7 +77,13 @@ impl Page {
             (Self::ForgotPassword, Locale::en) => concatcp!("/", EN, "/", FORGOT_EN),
             (Self::ResetPassword, Locale::fr) => concatcp!("/", FR, "/", RESET_FR),
             (Self::ResetPassword, Locale::en) => concatcp!("/", EN, "/", RESET_EN),
+            (Self::Account, Locale::fr) => concatcp!("/", FR, "/", ACCOUNT_FR),
+            (Self::Account, Locale::en) => concatcp!("/", EN, "/", ACCOUNT_EN),
         }
+    }
+
+    pub fn welcome_path(self, locale: Locale) -> String {
+        format!("{}?{QUERY_WELCOME}=1", self.path(locale))
     }
 
     fn from_path(path: &str, locale: Locale) -> Option<Self> {

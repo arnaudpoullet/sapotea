@@ -1,5 +1,6 @@
 use super::users::Account;
 use crate::model::enums::{Locale, SocialProvider};
+use crate::model::phone::Phone;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -17,7 +18,7 @@ pub struct SocialProfile<'a> {
 pub async fn find(pool: &PgPool, provider: SocialProvider, provider_user_id: &str) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
-        r#"SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.locale AS "locale: Locale", u.admin, u.auth_version,
+        r#"SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.locale AS "locale: Locale", u.admin, u.phone AS "phone: Phone", u.auth_version,
                   u.confirmed_at IS NOT NULL AS "confirmed!", u.suspended_at IS NOT NULL AS "suspended!"
            FROM social_logins s JOIN users u ON u.id = s.user_id
            WHERE s.provider = $1 AND s.provider_user_id = $2"#,
@@ -31,7 +32,7 @@ pub async fn find(pool: &PgPool, provider: SocialProvider, provider_user_id: &st
 /// Links the login to the account with its address, creating the account if needed.
 ///
 /// Whoever registered an unconfirmed account never proved that the address is theirs, so
-/// their password and links stop working.
+/// their password, links and phone number go.
 pub async fn link(pool: &PgPool, profile: &SocialProfile<'_>) -> Result<Account, sqlx::Error> {
     let mut transaction = pool.begin().await?;
     let account = sqlx::query_as!(
@@ -43,8 +44,10 @@ pub async fn link(pool: &PgPool, profile: &SocialProfile<'_>) -> Result<Account,
                    auth_version = CASE WHEN users.confirmed_at IS NULL THEN users.auth_version + 1 ELSE users.auth_version END,
                    first_name = CASE WHEN users.confirmed_at IS NULL THEN EXCLUDED.first_name ELSE users.first_name END,
                    last_name = CASE WHEN users.confirmed_at IS NULL THEN EXCLUDED.last_name ELSE users.last_name END,
+                   phone = CASE WHEN users.confirmed_at IS NULL THEN NULL ELSE users.phone END,
+                   phone_verified_at = CASE WHEN users.confirmed_at IS NULL THEN NULL ELSE users.phone_verified_at END,
                    confirmed_at = COALESCE(users.confirmed_at, now())
-           RETURNING id, email, password_hash, first_name, last_name, locale AS "locale: Locale", admin, auth_version,
+           RETURNING id, email, password_hash, first_name, last_name, locale AS "locale: Locale", admin, phone AS "phone: Phone", auth_version,
                      confirmed_at IS NOT NULL AS "confirmed!", suspended_at IS NOT NULL AS "suspended!""#,
         Uuid::new_v4(),
         profile.email,

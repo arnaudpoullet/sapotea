@@ -2,3 +2,4 @@
 @import "../style/theme.css";
 
 @source "./src/**/*.rs";
+@source "../ui/src/**/*.rs";
