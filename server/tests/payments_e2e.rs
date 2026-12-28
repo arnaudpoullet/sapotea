@@ -156,7 +156,7 @@ async fn money_accepts_the_offer_or_comes_back() {
     assert_eq!(told, ["ada@example.com", "shopper@example.com"]);
     let log: Vec<AuditEntry> = json(app.get(&abs_audit(0, None), Some(admin)).await).await;
     assert!(
-        log[0].action == AuditAction::PaymentReceived && log[0].detail.starts_with("SPT-") && !log[0].detail.contains(&morning.reference),
+        log[0].action == AuditAction::PaymentReceived && log[0].detail.starts_with("FRSN-") && !log[0].detail.contains(&morning.reference),
         "{log:?}"
     );
 

@@ -1,5 +1,6 @@
 //! The label to print and stick on a parcel, with its reference as a Code 128 barcode.
 
+use crate::expeditions::transport_name;
 use crate::i18n::{t, use_i18n};
 use crate::organisations::organisation_page;
 use crate::session::error_text;
@@ -49,7 +50,7 @@ fn LabelView(organisation_id: Uuid) -> impl IntoView {
         }
     });
     let print = |_| drop(window().print());
-    let card = |label: Label| {
+    let card = move |label: Label| {
         let barcode = bars(&label.reference).map(|(path, width)| {
             view! {
                 <svg class="h-24 w-full" viewBox=format!("0 0 {width} 1") preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label=label.reference.clone()>
@@ -59,6 +60,11 @@ fn LabelView(organisation_id: Uuid) -> impl IntoView {
         });
         view! {
             <section class="flex w-96 max-w-full flex-col gap-2 border border-black bg-white p-4 text-black">
+                <span class="text-center text-xl font-bold">{label.carrier}</span>
+                <strong class="flex items-baseline justify-between gap-4 text-4xl">
+                    <span class="whitespace-nowrap">{label.origin} " → " {label.destination}</span>
+                    <span class="uppercase">{move || transport_name(i18n.get_locale(), label.mode)}</span>
+                </strong>
                 {barcode}
                 <strong class="text-center font-mono text-2xl">{label.reference.clone()}</strong>
                 <strong class="text-xl">{label.customer}</strong>
@@ -81,9 +87,9 @@ mod tests {
 
     #[test]
     fn a_reference_has_a_barcode() {
-        let (path, width) = bars("SPT-7K2M9Q").unwrap();
-        // The start, ten characters and the checksum take 11 modules each, and the stop 13.
-        assert_eq!(width, 12 * 11 + 13 + 2 * QUIET);
+        let (path, width) = bars("FRSN-7K2M9Q").unwrap();
+        // The start, eleven characters and the checksum take 11 modules each, and the stop 13.
+        assert_eq!(width, 13 * 11 + 13 + 2 * QUIET);
         assert!(path.starts_with("M10 0h1v1h-1z"));
     }
 }

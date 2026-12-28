@@ -17,6 +17,7 @@ A checked parcel joins an expedition, flies or sails to the destination country,
 ## Rules
 
 - **What may join an expedition:** a received parcel of an order that nothing holds, with the same carrier, transport mode, store country and destination country (`expeditions::candidates`). After that, nobody can check it again, unless it is taken out first.
+- **The label shows the carrier, the route and air or sea** above the barcode, which is the reference. The route comes from the store and the city, never from the reference.
 - **The view `holds` says why a parcel can't go on:** an open problem, a price difference to pay, or too many failed deliveries. No step passes a hold, except the arrival of an expedition that has left.
 - **Who sees the customer:** operations and the courier in charge see the name, address and phone number. A pickup point sees the name. Finance and support see nothing. Handlers answer `NotFound` to a member who may not handle a parcel.
 - **Whoever has the parcel can report it damaged or lost:** operations at any time, its courier, or the staff of its pickup point once it is sent there (`deliveries::report`).

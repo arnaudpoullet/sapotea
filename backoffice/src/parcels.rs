@@ -203,7 +203,7 @@ fn Parcels(organisation_id: Uuid, can_check: bool, can_ship: bool) -> impl IntoV
         <h2 class="my-4 text-xl">{t!(i18n, parcels.title)}</h2>
         <div class="flex flex-wrap gap-2">{ParcelView::iter().map(tab).collect_view()}</div>
         <form class="my-4 flex flex-wrap items-end gap-4" on:submit=submit>
-            <label class=LABEL>{t!(i18n, parcels.search)} <input class=INPUT placeholder="SPT-" autocapitalize="characters" bind:value=work.search/></label>
+            <label class=LABEL>{t!(i18n, parcels.search)} <input class=INPUT placeholder="FRSN-7K2M9Q" autocapitalize="characters" bind:value=work.search/></label>
             <button class=BUTTON>{t!(i18n, parcels.find)}</button>
         </form>
         <Show when=move || work.open.get().is_none()><p role="alert">{move || work.action.error.get().map(|code| error_text(i18n.get_locale(), code))}</p></Show>

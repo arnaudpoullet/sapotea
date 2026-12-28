@@ -12,7 +12,7 @@ const MIN_DIGITS: usize = 6;
 /// In a test environment, the fake provider follows the numbers that start with this.
 pub const TEST_PREFIX: &str = "TEST";
 
-/// The number to propose for an order in a test environment: "TESTAB23CD" for "SPT-AB23CD".
+/// The number to propose for an order in a test environment: "TESTAB23CD" for "FRSN-AB23CD".
 pub fn test_number(reference: &str) -> String {
     let code = reference.rsplit('-').next().unwrap_or_default();
     format!("{TEST_PREFIX}{code}")

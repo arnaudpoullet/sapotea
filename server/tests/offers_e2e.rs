@@ -37,7 +37,7 @@ async fn a_customer_compares_offers_and_accepts_one() {
 
     // Shoppers see what to buy, and nothing about the customer.
     let page = text(app.get(&abs_shopper_requests(shopper.id, None, None), Some(&shopper.owner)).await).await;
-    for private in ["Ada", "Lovelace", "ada@example.com", "771234567", "Plateau", "Blue door", "market", "SPT-"] {
+    for private in ["Ada", "Lovelace", "ada@example.com", "771234567", "Plateau", "Blue door", "market", "FRSN-"] {
         assert!(!page.contains(private), "{private}: {page}");
     }
     let [open] = &serde_json::from_str::<Vec<OpenRequest>>(&page).unwrap()[..] else {

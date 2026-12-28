@@ -135,7 +135,7 @@ fn Deliveries(membership: Membership) -> impl IntoView {
     let key = |delivery: &Delivery| format!("{delivery:?}");
     view! {
         <h2 class="my-4 text-xl">{t!(i18n, transport.deliveries)}</h2>
-        <label class=format!("{LABEL} my-4 max-w-xs")>{t!(i18n, parcels.search)} <input class=INPUT placeholder="SPT-" autocapitalize="characters" bind:value=search/></label>
+        <label class=format!("{LABEL} my-4 max-w-xs")>{t!(i18n, parcels.search)} <input class=INPUT placeholder="FRSN-7K2M9Q" autocapitalize="characters" bind:value=search/></label>
         <p role="alert">{move || work.action.error.get().map(|code| error_text(i18n.get_locale(), code))}</p>
         <ul class="flex flex-col gap-4"><For each=shown key let:delivery><DeliveryCard delivery work/></For></ul>
         <Show when=move || work.list.with(|list| list.as_ref().is_some_and(Vec::is_empty))><p>{t!(i18n, transport.no_delivery)}</p></Show>

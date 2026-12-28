@@ -129,8 +129,9 @@ pub async fn has_room(connection: &mut PgConnection, customer_id: Uuid) -> Resul
     .await
 }
 
-/// The caller has checked that a carrier delivers there. Returns `false` if the reference is taken.
-pub async fn create(connection: &mut PgConnection, id: Uuid, customer_id: Uuid, reference: &str, city_id: Uuid, request: &NewRequest) -> Result<bool, sqlx::Error> {
+/// The caller has checked that a carrier delivers there. The reference is the route, then `code`: "FRSN-7K2M9Q".
+/// Returns `false` if the code is taken.
+pub async fn create(connection: &mut PgConnection, id: Uuid, customer_id: Uuid, code: &str, city_id: Uuid, request: &NewRequest) -> Result<bool, sqlx::Error> {
     let (address, pickup_point_id) = match &request.destination {
         Destination::Home(address) => (Some(address), None),
         Destination::PickupPoint(id) => (None, Some(*id)),
@@ -139,11 +140,12 @@ pub async fn create(connection: &mut PgConnection, id: Uuid, customer_id: Uuid, 
     let result = sqlx::query!(
         "INSERT INTO requests (id, reference, customer_id, store_id, url, product, variant, quantity, delivery_mode, city_id, pickup_point_id,
                                district, description, landmarks, latitude_e6, longitude_e6, phone, status, open_until)
-         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'open', now() + make_interval(hours => request_open_hours)
-         FROM settings
-         ON CONFLICT (reference) DO NOTHING",
+         SELECT $1, s.country || c.country || '-' || $2::text, $3, s.id, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'open', now() + make_interval(hours => request_open_hours)
+         FROM settings, stores s, cities c
+         WHERE s.id = $4 AND c.id = $10
+         ON CONFLICT DO NOTHING",
         id,
-        reference,
+        code,
         customer_id,
         request.store_id,
         request.url,

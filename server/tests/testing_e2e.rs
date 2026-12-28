@@ -36,7 +36,7 @@ async fn an_admin_pretends_only_in_a_test_environment() {
     let proposed = async |app: &TestApp| {
         let orders: Vec<Order> = json(app.get(&abs_orders(shopper.id), Some(&shopper.owner)).await).await;
         let order = orders.into_iter().find(|order| order.request_id == bought).unwrap();
-        (order.test_number, order.reference.replace("SPT-", "TEST"))
+        (order.test_number, order.reference.replace("FRSN-", "TEST"))
     };
     let news = async |app: &TestApp, request: Uuid, status: InboundStatus| post(app, &abs_test_tracking(request), admin, &status).await;
 

@@ -51,7 +51,7 @@ async fn a_shopper_confirms_and_orders_in_time() {
     }
     let orders: Vec<Order> = serde_json::from_str(&page).unwrap();
     let order = &orders[0];
-    assert!(order.request_id == id && order.reference.starts_with("SPT-") && order.carrier == "Acme" && order.advance.is_none());
+    assert!(order.request_id == id && order.reference.starts_with("FRSN-") && order.carrier == "Acme" && order.advance.is_none());
     assert_eq!(order.ship_to.iter().map(|place| (place.name.as_str(), place.city.as_str())).collect::<Vec<_>>(), [("Depot", "Paris")]);
     assert_eq!(json::<Vec<Order>>(app.get(&abs_orders(rival.id), Some(&rival.owner)).await).await, []);
     assert_status(&confirm(&app, &rival, id).await, StatusCode::NOT_FOUND);

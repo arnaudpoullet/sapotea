@@ -54,6 +54,10 @@ async fn an_expedition_moves_its_parcels() {
         (label.customer.as_str(), label.city.as_str(), label.home.unwrap().district.as_str()),
         ("Ada Lovelace", "Dakar", "Plateau")
     );
+    assert_eq!(
+        (label.carrier.as_str(), label.origin.as_str(), label.destination.as_str(), label.mode),
+        ("Acme", "FR", "SN", TransportMode::Air)
+    );
     assert_status(&app.get(&label_of, Some(&support)).await, StatusCode::FORBIDDEN);
     assert_status(&app.get(&abs_parcel_label(acme.id, item(&app, unchecked).await), Some(&acme.owner)).await, StatusCode::NOT_FOUND);
 

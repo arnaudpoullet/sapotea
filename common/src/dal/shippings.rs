@@ -2,7 +2,7 @@
 //! serialise what happens to its parcel.
 
 use crate::model::access::SiteScope;
-use crate::model::enums::{AttemptReason, DeliveryMode, ExpeditionStatus, OrganisationRole, RequestStatus, ShippingStatus};
+use crate::model::enums::{AttemptReason, DeliveryMode, ExpeditionStatus, OrganisationRole, RequestStatus, ShippingStatus, TransportMode};
 use crate::model::phone::Phone;
 use crate::model::request::{Address, Position};
 use crate::model::shipping::{AdminShipping, Courier, Delivery, FailedAttempt, Hold, Home, Label, ShippingEvent};
@@ -362,8 +362,10 @@ fn home(district: Option<String>, description: Option<String>, landmarks: Option
 /// `None` until the parcel is checked.
 pub async fn label(executor: impl PgExecutor<'_>, organisation_id: Uuid, item_id: Uuid) -> Result<Option<Label>, sqlx::Error> {
     let row = sqlx::query!(
-        r#"SELECT r.reference, u.first_name || ' ' || u.last_name AS "customer!", c.name AS city, r.district, r.description, r.landmarks, w.name AS "pickup_point?"
+        r#"SELECT r.reference, o.name AS carrier, s.country AS origin, c.country AS destination, t.mode AS "mode: TransportMode",
+                  u.first_name || ' ' || u.last_name AS "customer!", c.name AS city, r.district, r.description, r.landmarks, w.name AS "pickup_point?"
            FROM items i JOIN transport_orders t ON t.id = i.transport_order_id JOIN requests r ON r.id = t.request_id
+           JOIN organisations o ON o.id = t.organisation_id JOIN stores s ON s.id = r.store_id
            JOIN users u ON u.id = r.customer_id JOIN cities c ON c.id = r.city_id LEFT JOIN sites w ON w.id = r.pickup_point_id
            WHERE i.id = $1 AND t.organisation_id = $2 AND i.status = 'received' AND r.status = 'ordered'"#,
         item_id,
@@ -373,6 +375,10 @@ pub async fn label(executor: impl PgExecutor<'_>, organisation_id: Uuid, item_id
     .await?;
     Ok(row.map(|row| Label {
         reference: row.reference,
+        carrier: row.carrier,
+        origin: row.origin,
+        destination: row.destination,
+        mode: row.mode,
         customer: row.customer,
         city: row.city,
         home: home(row.district, row.description, row.landmarks),

@@ -29,6 +29,7 @@ The platform has two sides of equal importance:
 | Topic | Rule |
 |---|---|
 | Request | One product per request, quantity ≥ 1. Exact reference / URL; variants as free text in the MVP, picked from scraped options later |
+| Request reference | The route then a random code: `FRSN-7K2M9Q` goes from France to Senegal. The code alone is unique. No carrier in it: none is chosen yet when the request is made. Rules and statistics use the stored countries, never the reference |
 | Product data | **No scraping in the MVP.** Later: product page scraped on the fly, cached and reused, with the scraped price as a reference, then an automated catalogue |
 | Shoppers | Anyone can apply; each is checked personally before onboarding. Only trusted shoppers at launch. Suspended if issues recur |
 | Offer | Customer sees **one total price**. Shopper price + logistics price (from the carrier's rate card, customs included). The **shopper picks the package size and the type of goods, and estimates the weight**. One live offer per shopper and request: a shopper can withdraw it and make another until the customer accepts |
@@ -291,7 +292,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 | Clients | Senders and recipients | Sapotea parties only |
 | Commandes | Transport orders | Yes (source = sapotea) |
 | Entrepôts | Reception, storage, grouping | Reception + check; one container per order |
-| Étiquetage | Labels and barcodes | Barcode + order reference |
+| Étiquetage | Labels and barcodes | Barcode + order reference, carrier, route and transport mode |
 | Expéditions | Air and sea transport | Mode, reference, dates, list of shippings, batch status updates |
 | Suivi | Tracking | Yes (inbound via TrackingMore, rest manual) |
 | Tarification | Transport fees | One rate card |
@@ -333,7 +334,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 - Delivery modes and zones offered (home / pickup point, lead times)
 - Delivery: assign home deliveries to couriers; in progress; delivery code entry
 - Courier mobile view: deliveries of the day, address and pin, call the customer, failed attempt with reason, delivery code
-- Labels (barcode, delivery mode and address or pickup point)
+- Labels (barcode, carrier, route, air or sea, delivery mode and address or pickup point)
 - Monthly statement for the invoice
 - Rate card (view; edit by permission)
 

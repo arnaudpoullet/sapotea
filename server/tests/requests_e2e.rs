@@ -88,7 +88,7 @@ async fn a_customer_requests_a_product() {
     let history = async |id: Uuid| json::<RequestHistory>(app.get(&abs_request(id), Some(&ada)).await).await;
     let created = history(id).await.request;
     assert_eq!((created.status, &created.details, created.store.as_str(), created.city.as_str()), (Open, &wanted, "Shop", "Dakar"));
-    assert!(created.reference.starts_with("SPT-") && created.reference.len() == 10, "{}", created.reference);
+    assert!(created.reference.starts_with("FRSN-") && created.reference.len() == 11, "{}", created.reference);
     assert_eq!(created.open_until - created.created_at, 7 * 24 * 60 * 60);
     assert_status(&app.get(&abs_request(id), Some(&bob)).await, StatusCode::NOT_FOUND);
     assert_status(&post(&app, &abs_request_cancellation(id), &bob, &()).await, StatusCode::NOT_FOUND);
@@ -103,6 +103,11 @@ async fn a_customer_requests_a_product() {
     let collected = request(shop.id, Destination::PickupPoint(kiosk));
     let id: Uuid = serde_json::from_str(&text(ask(&collected).await).await).unwrap();
     sqlx::query("UPDATE requests SET status = 'expired' WHERE id = $1").bind(id).execute(&app.services.pool).await.unwrap();
+    // The code alone tells requests apart, whatever their route.
+    let same_code = sqlx::query("UPDATE requests SET reference = replace($2, 'FRSN-', 'ESSN-') WHERE id = $1")
+        .bind(id)
+        .bind(&created.reference);
+    assert!(same_code.execute(&app.services.pool).await.is_err());
     let (first, second) = tokio::join!(resubmit(id), resubmit(id));
     let mut answers = Vec::new();
     for response in [first, second, resubmit(id).await] {

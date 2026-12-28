@@ -74,8 +74,11 @@ async fn the_check_releases_the_balance() {
     };
     assert_eq!((expected.id, expected.product.as_str(), expected.quantity, expected.announced.weight_g), (id, "Running shoes", 2, 2000));
     let by_reference = |search: &str| abs_parcels(acme.id, ParcelView::Expected, search, 0);
-    assert_eq!(json::<Vec<CarrierParcel>>(app.get(&by_reference(&expected.reference), Some(&support)).await).await.len(), 1);
-    assert_eq!(json::<Vec<CarrierParcel>>(app.get(&by_reference("SPT-0000"), Some(&support)).await).await, []);
+    // By the route, or by the code alone.
+    for search in [&expected.reference, "frsn", expected.reference.trim_start_matches("FRSN-")] {
+        assert_eq!(json::<Vec<CarrierParcel>>(app.get(&by_reference(search), Some(&support)).await).await.len(), 1, "{search}");
+    }
+    assert_eq!(json::<Vec<CarrierParcel>>(app.get(&by_reference("FRSN-0000"), Some(&support)).await).await, []);
     let fine = |site: Uuid| found_in(&market, site, 2000);
     let by = async |carrier: Uuid, cookie: &str, site: Uuid| post(&app, &abs_parcel_check(carrier, id), cookie, &fine(site)).await;
     assert_status(&by(acme.id, &support, depot).await, StatusCode::FORBIDDEN);

@@ -1,6 +1,6 @@
 //! From the carrier's warehouse to the customer.
 
-use super::enums::{AttemptReason, DeliveryMode, ProblemKind, ShippingStatus};
+use super::enums::{AttemptReason, DeliveryMode, ProblemKind, ShippingStatus, TransportMode};
 use super::phone::Phone;
 use super::request::{Address, Position};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,11 @@ pub struct Home {
 pub struct Label {
     /// Also the barcode.
     pub reference: String,
+    pub carrier: String,
+    /// The countries it leaves and reaches.
+    pub origin: String,
+    pub destination: String,
+    pub mode: TransportMode,
     pub customer: String,
     pub city: String,
     pub home: Option<Home>,

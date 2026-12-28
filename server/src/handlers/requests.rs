@@ -23,8 +23,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-const REFERENCE_PREFIX: &str = "SPT-";
-const REFERENCE_LENGTH: usize = 6;
+/// The end of a reference. The index `requests_code` expects this length.
+const CODE_LENGTH: usize = 6;
 const PAGE_SIZE: i64 = 50;
 /// Keeps the offset from overflowing.
 const MAX_PAGE: i64 = 1_000_000;
@@ -188,8 +188,8 @@ async fn open(connection: &mut PgConnection, user: &AuthUser, request: &NewReque
     }
     let id = Uuid::new_v4();
     loop {
-        let reference = format!("{REFERENCE_PREFIX}{}", codes::random::<REFERENCE_LENGTH>());
-        let created = requests::create(connection, id, user.id, &reference, city_id, request)
+        let code = codes::random::<CODE_LENGTH>();
+        let created = requests::create(connection, id, user.id, &code, city_id, request)
             .await
             .map_err(|error| fail!("requests.open", error))?;
         if created {

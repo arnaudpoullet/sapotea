@@ -32,7 +32,7 @@ fn status_name(locale: Locale, status: ExpeditionStatus) -> &'static str {
     }
 }
 
-fn transport_name(locale: Locale, mode: TransportMode) -> &'static str {
+pub fn transport_name(locale: Locale, mode: TransportMode) -> &'static str {
     match mode {
         TransportMode::Air => td_string!(locale, rates.air),
         TransportMode::Sea => td_string!(locale, rates.sea),

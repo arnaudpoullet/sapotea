@@ -66,7 +66,7 @@ pub fn PaymentsPage() -> impl IntoView {
         <p class="my-4 max-w-xl">"Look for each transfer in our mobile money account, then enter exactly what arrived. The exact amount, sent in time, accepts the offer. An extra for a heavier parcel has no time limit. Anything else is refunded."</p>
         <p role="alert">{move || action.error.get().map(error_text)}</p>
         <form class="my-4 flex flex-wrap items-end gap-4" on:submit=submit>
-            <label class=LABEL>"Request reference" <input class=INPUT placeholder="SPT-" bind:value=search/></label>
+            <label class=LABEL>"Request reference" <input class=INPUT placeholder="FRSN-7K2M9Q" bind:value=search/></label>
             <button class=BUTTON>"Search"</button>
         </form>
         <ul class="flex flex-col gap-4">{move || list.get().unwrap_or_default().into_iter().map(|payment| view! { <PaymentCard payment action reload/> }).collect_view()}</ul>
