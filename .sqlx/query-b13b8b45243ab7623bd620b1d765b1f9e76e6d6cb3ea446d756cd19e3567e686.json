@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE price_differences d SET status = 'absorbed' FROM users u\n         WHERE d.request_id = $1 AND d.status = 'due' AND u.id = $2 AND u.suspended_at IS NOT NULL RETURNING d.euros",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "euros",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "euros"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b13b8b45243ab7623bd620b1d765b1f9e76e6d6cb3ea446d756cd19e3567e686"
+}

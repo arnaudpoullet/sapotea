@@ -109,7 +109,7 @@ fn OrderCard(order: Order, work: Work) -> impl IntoView {
             })}
             {order.store_reference.map(|reference| view! { <p>{t!(i18n, shopper.store_reference)} ": " {reference}</p> })}
             {order.advance.map(|advance| view! { <AdvanceLine advance status/> })}
-            {(status == RequestStatus::Ordered).then(|| view! { <BalanceLine balance=order.balance expected=order.expected_balance/> })}
+            {matches!(status, RequestStatus::Ordered | RequestStatus::Closed).then(|| view! { <BalanceLine balance=order.balance expected=order.expected_balance/> })}
             {order.parcel.map(|parcel| view! { <ParcelSection request_id parcel test_number=order.test_number work/> })}
             {match status {
                 RequestStatus::Paid => view! { <ConfirmForm request_id work/> }.into_any(),
@@ -125,7 +125,7 @@ fn AdvanceLine(advance: ShopperPayout, status: RequestStatus) -> impl IntoView {
     let i18n = use_i18n();
     let amount = money(advance.euros, EURO);
     match (advance.status, status) {
-        (PayoutStatus::Due, RequestStatus::Ordered) => view! { <p>{t!(i18n, shopper.advance_due)} " " {amount}</p> }.into_any(),
+        (PayoutStatus::Due, RequestStatus::Ordered | RequestStatus::Closed) => view! { <p>{t!(i18n, shopper.advance_due)} " " {amount}</p> }.into_any(),
         (PayoutStatus::Due, _) => view! { <p>{t!(i18n, shopper.advance_due)} " " {amount} ". " {t!(i18n, shopper.advance_hint)}</p> }.into_any(),
         (PayoutStatus::Sent, RequestStatus::Refunded) => view! { <p class="font-bold">{t!(i18n, shopper.advance_owed)} " " {amount}</p> }.into_any(),
         (PayoutStatus::Sent, _) => view! { <p>{t!(i18n, shopper.advance_sent)} " " {amount}</p> }.into_any(),
@@ -163,7 +163,7 @@ fn ParcelSection(request_id: Uuid, parcel: ShopperParcel, test_number: Option<St
     let form = (inbound.is_none() && status != ParcelStatus::Received).then(|| view! { <TrackingForm request_id test_number work/> });
     view! {
         <p><strong>{move || status_name(i18n.get_locale(), status)}</strong></p>
-        {problem.map(|problem| view! { <ProblemLine problem/> <p>{t!(i18n, parcels.problem_hint)}</p> })}
+        {problem.map(|problem| view! { <ProblemLine problem/> <p>{if status == ParcelStatus::Received { t!(i18n, transport.problem_handled).into_any() } else { t!(i18n, parcels.problem_hint).into_any() }}</p> })}
         {inbound.map(|inbound| view! { <InboundLine inbound/> })}
         {form}
     }

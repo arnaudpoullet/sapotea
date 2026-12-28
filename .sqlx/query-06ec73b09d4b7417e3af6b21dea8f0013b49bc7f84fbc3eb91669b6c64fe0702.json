@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.first_name || ' ' || u.last_name AS \"name!\", u.email, u.phone AS \"phone: Phone\", r.accepted_option_id\n           FROM requests r JOIN users u ON u.id = r.customer_id WHERE r.id = $1",
+  "query": "SELECT u.first_name || ' ' || u.last_name AS \"name!\", u.email, u.phone AS \"phone: Phone\", r.accepted_option_id,\n                  u.id, u.suspended_at IS NOT NULL AS \"suspended!\"\n           FROM requests r JOIN users u ON u.id = r.customer_id WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -41,6 +41,23 @@
             "name": "accepted_option_id"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "suspended!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -52,8 +69,10 @@
       null,
       false,
       true,
-      true
+      true,
+      false,
+      null
     ]
   },
-  "hash": "531ffed82af278601fe037758da2a7bcd25cf36ec6050dcb3fa702a573ecdee3"
+  "hash": "06ec73b09d4b7417e3af6b21dea8f0013b49bc7f84fbc3eb91669b6c64fe0702"
 }

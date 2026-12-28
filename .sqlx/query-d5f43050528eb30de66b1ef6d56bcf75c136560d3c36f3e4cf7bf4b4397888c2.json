@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id AS shipping_id, s.code_version AS version, s.code_digits AS digits FROM shippings s JOIN transport_orders t ON t.id = s.transport_order_id\n           WHERE t.request_id = $1 AND (s.status = 'ready' OR (s.status = 'delivering' AND t.delivery_mode = 'home'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shipping_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "code_version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "digits",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "code_digits"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d5f43050528eb30de66b1ef6d56bcf75c136560d3c36f3e4cf7bf4b4397888c2"
+}

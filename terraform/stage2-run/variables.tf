@@ -68,7 +68,6 @@ variable "whatsapp_enabled" {
 variable "environment" {
   description = "In staging, admins can pretend that money or a parcel arrived. Never use staging where real people buy."
   type        = string
-  default     = "production"
 
   validation {
     condition     = contains(["production", "staging"], var.environment)

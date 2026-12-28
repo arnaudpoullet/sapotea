@@ -68,6 +68,9 @@ pub fn error_text(locale: Locale, code: ErrorCode) -> String {
         | ErrorCode::OfferTooLow
         | ErrorCode::ReferenceUsed
         | ErrorCode::PriceDiffers
+        | ErrorCode::ParcelHeld
+        | ErrorCode::WrongCode
+        | ErrorCode::CodeLocked
         | ErrorCode::Internal => td_string!(locale, auth.internal).to_string(),
     }
 }

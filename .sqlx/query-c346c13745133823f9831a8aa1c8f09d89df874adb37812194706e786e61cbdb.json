@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.organisation_id, g.name AS carrier, m.month AS \"month!\", m.month < to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM') AS \"is_over!\",\n                  extract(epoch FROM p.sent_at)::bigint AS paid_at, r.id AS request_id, r.reference, extract(epoch FROM s.delivered_at)::bigint AS \"delivered_at!\",\n                  x.total_euros - o.price AS \"transport!\", coalesce(f.euros, 0) AS \"difference!\", d.commission_bps\n           FROM shippings s CROSS JOIN LATERAL (SELECT to_char(s.delivered_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month) m\n           JOIN transport_orders t ON t.id = s.transport_order_id JOIN organisations g ON g.id = t.organisation_id\n           JOIN requests r ON r.id = t.request_id JOIN orders d ON d.request_id = r.id\n           JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id\n           LEFT JOIN price_differences f ON f.request_id = r.id AND f.status IN ('paid', 'absorbed')\n           LEFT JOIN carrier_payments p ON p.organisation_id = t.organisation_id AND p.month = m.month\n           WHERE s.delivered_at IS NOT NULL AND ($1::uuid IS NULL OR t.organisation_id = $1) AND ($2::text IS NULL OR m.month = $2)\n           ORDER BY g.name, t.organisation_id, m.month DESC, s.delivered_at, r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "organisation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "transport_orders",
+            "name": "organisation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "carrier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organisations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "month!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "is_over!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "paid_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "delivered_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "transport!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "difference!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "commission_bps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "commission_bps"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "c346c13745133823f9831a8aa1c8f09d89df874adb37812194706e786e61cbdb"
+}

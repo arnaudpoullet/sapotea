@@ -39,7 +39,8 @@
                 "paid",
                 "confirmed",
                 "ordered",
-                "refunded"
+                "refunded",
+                "closed"
               ]
             }
           }
@@ -127,7 +128,8 @@
                 "paid",
                 "confirmed",
                 "ordered",
-                "refunded"
+                "refunded",
+                "closed"
               ]
             }
           }

@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id AS item_id, r.reference, r.product, r.quantity, i.weight_g, c.name AS city, t.delivery_mode AS \"delivery_mode: DeliveryMode\",\n                  s.status AS \"status: Option<ShippingStatus>\", h.hold AS \"hold: _\"\n           FROM shippings s JOIN transport_orders t ON t.id = s.transport_order_id JOIN items i ON i.transport_order_id = t.id\n           JOIN requests r ON r.id = t.request_id JOIN cities c ON c.id = r.city_id JOIN holds h ON h.request_id = r.id\n           WHERE s.expedition_id = $1 ORDER BY r.reference",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "product",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "product"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "quantity",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "weight_g",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "weight_g"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cities",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "delivery_mode: DeliveryMode",
+        "type_info": {
+          "Custom": {
+            "name": "delivery_mode",
+            "kind": {
+              "Enum": [
+                "home",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "transport_orders",
+            "name": "delivery_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "status: Option<ShippingStatus>",
+        "type_info": {
+          "Custom": {
+            "name": "shipping_status",
+            "kind": {
+              "Enum": [
+                "packing",
+                "shipped",
+                "arrived",
+                "delivering",
+                "ready",
+                "delivered"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "hold: _",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "holds",
+            "name": "hold"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "2889e03f025375d92503a20518cd58dec0a14bbc6136ff475764ef0627c3fe69"
+}

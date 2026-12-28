@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE problems SET closed_at = now(), closed_by = $2, outcome = $3 WHERE item_id = $1 AND closed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "problem_outcome",
+            "kind": {
+              "Enum": [
+                "checked",
+                "replaced",
+                "delivered_anyway",
+                "refunded"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4df3f14b798c2b4f8786b2a489d84deb47e31d6ea2cc24ee0510188ea61093b"
+}

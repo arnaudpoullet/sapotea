@@ -1,31 +1,5 @@
-# The running server.
-resource "google_service_account" "runtime" {
-  account_id   = "sapotea-runtime"
-  display_name = "Cloud Run runtime"
-  depends_on   = [google_project_service.apis]
-}
-
-resource "google_secret_manager_secret_iam_member" "runtime" {
-  for_each  = google_secret_manager_secret.secrets
-  secret_id = each.value.id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.runtime.member
-}
-
-resource "google_storage_bucket_iam_member" "runtime_assets" {
-  bucket = google_storage_bucket.assets.name
-  role   = "roles/storage.objectUser"
-  member = google_service_account.runtime.member
-}
-
-# Cloud Scheduler. It needs no role: the server checks its token.
-resource "google_service_account" "scheduler" {
-  account_id   = "sapotea-scheduler"
-  display_name = "Cloud Scheduler"
-  depends_on   = [google_project_service.apis]
-}
-
-# CI, which applies both stages. Managing IAM makes it as powerful as an owner, so only main may use it.
+# CI, which applies every stage. Managing IAM makes it as powerful as an owner of both environments, so only
+# their two branches may use it.
 resource "google_service_account" "deploy" {
   account_id   = "sapotea-deploy"
   display_name = "CI deploy"
@@ -66,7 +40,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "google.subject"       = "assertion.sub"
     "attribute.repository" = "assertion.repository"
   }
-  attribute_condition = "assertion.repository == '${var.github_repo}' && assertion.ref == 'refs/heads/main'"
+  attribute_condition = "assertion.repository == '${var.github_repo}' && assertion.ref in ['refs/heads/staging', 'refs/heads/production']"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

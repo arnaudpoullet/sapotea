@@ -107,11 +107,44 @@
     "balance_sent": {
       "subject": "Your balance for %{product} is on its way",
       "body": "Hello %{name},\n\nWe sent you the rest of your money for: %{product}.\n\n%{link}"
+    },
+    "parcel_shipped": {
+      "subject": "%{product} is on its way to you",
+      "body": "Hello %{name},\n\n%{product} has left the carrier's warehouse, and is on its way to your country.\n\nFollow your request here:\n\n%{link}"
+    },
+    "parcel_arrived": {
+      "subject": "%{product} has arrived in your country",
+      "body": "Hello %{name},\n\n%{product} has arrived in your country. We will tell you when you can have it.\n\n%{link}"
+    },
+    "out_for_delivery": {
+      "subject": "%{product} is out for delivery",
+      "body": "Hello %{name},\n\nThe courier is bringing you: %{product}.\n\nYour delivery code is %{code}. Give it only when you have the parcel in your hands.\n\n%{link}"
+    },
+    "ready_for_pickup": {
+      "subject": "You can collect %{product}",
+      "body": "Hello %{name},\n\n%{product} is waiting for you at: %{place}.\n\nYour delivery code is %{code}. Give it only when you have the parcel in your hands.\n\n%{link}"
+    },
+    "delivery_failed": {
+      "subject": "We could not deliver %{product}",
+      "body": "Hello %{name},\n\nThe courier could not deliver: %{product}. The reason: %{reason}.\n\nThe courier will come again, or we will contact you. Your delivery code stays the same.\n\n%{link}"
+    },
+    "parcel_delivered": {
+      "subject": "You have received %{product}",
+      "body": "Hello %{name},\n\n%{product} was delivered to you. Thank you for your trust.\n\nIf you did not receive it, answer this message.\n\n%{link}"
+    },
+    "loss_refunded": {
+      "subject": "We are refunding you for %{product}",
+      "body": "Hello %{name},\n\nWe are sorry: %{product} was lost or damaged on its way to you. We are sending you back everything you paid.\n\n%{link}"
     }
   },
   "problems": {
     "wrong_item": "Wrong or incomplete item",
     "damaged": "Damaged",
     "lost": "Lost"
+  },
+  "attempts": {
+    "absent": "nobody was home",
+    "unreachable": "you could not be reached",
+    "wrong_address": "the address was not found"
   }
 }

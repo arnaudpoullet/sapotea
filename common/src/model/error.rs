@@ -50,6 +50,11 @@ pub enum ErrorCode {
     PriceDiffers,
     /// Someone changed it since the client loaded it.
     Outdated,
+    /// A parcel with a problem, or with something left to pay, can't go on.
+    ParcelHeld,
+    WrongCode,
+    /// Too many wrong codes. An admin sends another one.
+    CodeLocked,
     SocialLoginFailed,
     /// The provider did not share an address that it has verified.
     SocialEmailMissing,

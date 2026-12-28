@@ -43,6 +43,7 @@ pub fn error_text(code: ErrorCode) -> &'static str {
         ErrorCode::ReferenceUsed => "This transaction was already entered for another payment.",
         ErrorCode::SizeUsed => "Offers already use these dimensions. Deactivate this size and add another one.",
         ErrorCode::PriceDiffers => "The shopper's price is too far from this one. The advance does not change.",
+        ErrorCode::ParcelHeld => "Something still holds this parcel. Settle it first.",
         ErrorCode::SocialLoginFailed => "Signing in failed. Try again.",
         ErrorCode::SocialEmailMissing => "Your account there has no verified email address. Use another way to log in.",
         ErrorCode::TooManyRequests => "Too many attempts. Try again later.",

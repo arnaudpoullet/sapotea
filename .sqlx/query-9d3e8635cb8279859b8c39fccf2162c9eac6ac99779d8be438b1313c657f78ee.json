@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO shipping_events (id, shipping_id, status, expedition_id, actor_id) SELECT $1, id, status, expedition_id, $3 FROM shippings WHERE id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d3e8635cb8279859b8c39fccf2162c9eac6ac99779d8be438b1313c657f78ee"
+}

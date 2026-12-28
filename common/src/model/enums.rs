@@ -155,8 +155,10 @@ pub enum RequestStatus {
     Confirmed,
     /// The shopper bought them.
     Ordered,
-    /// Paid, but the shopper did not buy the goods. The customer gets everything back.
+    /// Paid, but the shopper did not buy the goods, or the carrier lost them. The customer gets everything back.
     Refunded,
+    /// The customer has the goods.
+    Closed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
@@ -274,6 +276,46 @@ pub enum ParcelStatus {
     Received,
 }
 
+/// A flight or a vessel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "expedition_status", rename_all = "snake_case"))]
+pub enum ExpeditionStatus {
+    Planned,
+    Departed,
+    Arrived,
+}
+
+/// How far a checked parcel is, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "shipping_status", rename_all = "snake_case"))]
+pub enum ShippingStatus {
+    /// It waits for its expedition to leave.
+    Packing,
+    Shipped,
+    /// In the destination country.
+    Arrived,
+    /// With the courier, or on its way to the pickup point.
+    Delivering,
+    /// At the pickup point.
+    Ready,
+    Delivered,
+}
+
+/// Why a courier could not deliver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "attempt_reason", rename_all = "snake_case"))]
+pub enum AttemptReason {
+    Absent,
+    Unreachable,
+    WrongAddress,
+}
+
 /// What is wrong with a parcel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
 #[serde(rename_all = "snake_case")]
@@ -284,6 +326,22 @@ pub enum ProblemKind {
     WrongItem,
     Damaged,
     Lost,
+}
+
+/// How a problem ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "problem_outcome", rename_all = "snake_case"))]
+pub enum ProblemOutcome {
+    /// The carrier checked the parcel again, and it is fine.
+    Checked,
+    /// Another report took its place.
+    Replaced,
+    /// An admin let it go on.
+    DeliveredAnyway,
+    /// An admin gave the customer their money back.
+    Refunded,
 }
 
 /// Who follows parcels from the store to the carrier.

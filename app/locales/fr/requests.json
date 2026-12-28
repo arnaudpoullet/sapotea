@@ -86,5 +86,13 @@
   "extra_refunded": "Nous n'avons pas pu utiliser votre dernier paiement, et nous vous le renvoyons. Il vous reste le montant exact à payer.",
   "checking_extra": "Nous vérifions votre paiement. Nous vous préviendrons quand il sera confirmé.",
   "extra_over": "Vous n'avez plus à payer le supplément de",
-  "checking_old_extra": "Nous cherchons le paiement que vous nous avez signalé, et nous vous le renverrons."
+  "checking_old_extra": "Nous cherchons le paiement que vous nous avez signalé, et nous vous le renverrons.",
+  "closed": "Livrée",
+  "shipped": "Le produit voyage vers votre pays.",
+  "arrived": "Le produit est arrivé dans votre pays. Le transporteur prépare sa livraison.",
+  "delivering": "Le produit est en cours de livraison.",
+  "ready": "Le produit vous attend au point relais.",
+  "delivered": "Vous avez reçu le produit.",
+  "code": "Votre code de livraison",
+  "code_hint": "Ne le donnez qu'une fois le colis entre vos mains."
 }

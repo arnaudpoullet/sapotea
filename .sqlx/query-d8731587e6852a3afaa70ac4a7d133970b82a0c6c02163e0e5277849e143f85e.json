@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE requests SET district = $2, description = $3, landmarks = $4, latitude_e6 = $5, longitude_e6 = $6, phone = $7 WHERE id = $1 AND delivery_mode = 'home'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8731587e6852a3afaa70ac4a7d133970b82a0c6c02163e0e5277849e143f85e"
+}

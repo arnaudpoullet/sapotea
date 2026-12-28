@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shippings SET status = $2, status_since = now(), delivered_at = CASE WHEN $2 = 'delivered'::shipping_status THEN now() END WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "shipping_status",
+            "kind": {
+              "Enum": [
+                "packing",
+                "shipped",
+                "arrived",
+                "delivering",
+                "ready",
+                "delivered"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b8e70e2b8f8660c793f736f0cef4a61a1ced33878f88fcafb5ed53cab1f8808"
+}

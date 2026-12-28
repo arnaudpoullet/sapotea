@@ -25,7 +25,7 @@ We use Meta's WhatsApp Cloud API. It verifies phone numbers, sends notifications
 - A message that Meta accepted but never reports on is not sent again by email.
 - Account emails, such as a password reset, never go to WhatsApp.
 
-Each template needs Meta's approval, in French (`fr`) and English (`en`), in the category "Utility". The name is the one in `notifications.rs`, and `{{1}}` is the product. `{{2}}` is the shopper's time to buy, in hours, for `offer_accepted`, the amount for `difference_due`, and the kind of problem for `parcel_problem`, whose `{{3}}` is the carrier's note:
+Each template needs Meta's approval, in French (`fr`) and English (`en`), in the category "Utility". The name is the one in `notifications.rs`, and `{{1}}` is the product. `{{2}}` is the shopper's time to buy, in hours, for `offer_accepted`, the amount for `difference_due`, the kind of problem for `parcel_problem`, whose `{{3}}` is the carrier's note, the code for `out_for_delivery`, the pickup point for `ready_for_pickup`, whose `{{3}}` is the code, and the reason for `delivery_failed`:
 
 | Name | French | English |
 |---|---|---|
@@ -44,6 +44,13 @@ Each template needs Meta's approval, in French (`fr`) and English (`en`), in the
 | `difference_due` | Le transporteur a reçu : {{1}}. Le transport coûte plus cher que prévu : il vous reste {{2}} à payer. Voyez comment sur Sapotea. | The carrier received: {{1}}. It costs more to carry than announced: you have {{2}} left to pay. See how on Sapotea. |
 | `difference_paid` | Nous avons reçu votre supplément pour : {{1}}. Vous n'avez plus rien à payer. | We received your extra payment for: {{1}}. You have nothing left to pay. |
 | `parcel_problem` | Il y a un problème avec le colis pour : {{1}}. Raison : {{2}}. Le transporteur précise : {{3}}. Voyez la commande sur Sapotea. | There is a problem with the parcel for: {{1}}. Reason: {{2}}. The carrier says: {{3}}. See the order on Sapotea. |
+| `parcel_shipped` | Votre produit : {{1}} a quitté l'entrepôt du transporteur et voyage vers votre pays. Suivez votre demande sur Sapotea. | Your product: {{1}} has left the carrier's warehouse, and is on its way to your country. Follow your request on Sapotea. |
+| `parcel_arrived` | Votre produit : {{1}} est arrivé dans votre pays. Nous vous dirons quand vous pourrez l'avoir. | Your product: {{1}} has arrived in your country. We will tell you when you can have it. |
+| `out_for_delivery` | Le livreur vous apporte : {{1}}. Votre code de livraison est {{2}}. Ne le donnez qu'une fois le colis entre vos mains. | The courier is bringing you: {{1}}. Your delivery code is {{2}}. Give it only when you have the parcel in your hands. |
+| `ready_for_pickup` | Votre produit : {{1}} vous attend ici : {{2}}. Votre code de livraison est {{3}}. Ne le donnez qu'une fois le colis entre vos mains. | Your product: {{1}} is waiting for you at: {{2}}. Your delivery code is {{3}}. Give it only when you have the parcel in your hands. |
+| `delivery_failed` | Le livreur n'a pas pu livrer : {{1}}. La raison : {{2}}. Il repassera, ou nous vous contacterons. | The courier could not deliver: {{1}}. The reason: {{2}}. They will come again, or we will contact you. |
+| `parcel_delivered` | Votre produit : {{1}} vous a été livré. Si vous ne l'avez pas reçu, répondez à ce message. | Your product: {{1}} was delivered to you. If you did not receive it, answer this message. |
+| `loss_refunded` | Votre produit : {{1}} a été perdu ou abîmé en route. Nous vous renvoyons tout ce que vous avez payé. | Your product: {{1}} was lost or damaged on its way. We are sending you back everything you paid. |
 | `balance_due` | Le transporteur a vérifié : {{1}}. Nous allons vous envoyer le reste de votre argent. | The carrier checked: {{1}}. We will send you the rest of your money. |
 | `balance_sent` | Le reste de votre argent pour : {{1}} est envoyé. | The rest of your money for: {{1}} is sent. |
 | `request_expired` | Votre demande a expiré : {{1}}. Vous pouvez la renvoyer depuis « Mes demandes » sur Sapotea. | Your request has expired: {{1}}. You can send it again from "My requests" on Sapotea. |
@@ -51,7 +58,7 @@ Each template needs Meta's approval, in French (`fr`) and English (`en`), in the
 | `shopper_rejected` | Nous n'avons pas retenu votre candidature d'acheteur. Vous pouvez la compléter et la renvoyer sur Sapotea. | We did not accept your application as a shopper. You can complete it and send it again on Sapotea. |
 | `shopper_suspended` | Votre compte d'acheteur Sapotea est suspendu : vous ne pouvez plus faire d'offres. | Your Sapotea shopper account is suspended: you can no longer make offers. |
 
-Until a template is approved, Meta refuses it and the email goes out.
+Until a template is approved, Meta refuses it and the email goes out. Meta may refuse the two templates with a code as "Utility": then take the code out of them, and send the customer to their request's page.
 
 ## Other messages
 
@@ -76,7 +83,7 @@ A person does this once:
 
 1. On developers.facebook.com, create a business app with the WhatsApp product, and add a phone number that no WhatsApp account uses.
 2. In Meta's business settings, create a system user with access to the app and the WhatsApp account, and generate a token that doesn't expire, with the permission `whatsapp_business_messaging`.
-3. Set the variables below. On Cloud Run, add a value to each `sapotea-whatsapp_*` secret, then set the GitHub variable `WHATSAPP_ENABLED` to `true` and deploy.
+3. Set the variables below. On Cloud Run, add a value to each `sapotea-<environment>-whatsapp_*` secret, then set the GitHub variable `STAGING_WHATSAPP_ENABLED` or `PRODUCTION_WHATSAPP_ENABLED` to `true` and deploy.
 4. Submit the templates of [Notifications](#notifications) in WhatsApp Manager.
 5. In the app's WhatsApp configuration, set the webhook to `<BASE_URL>/api/webhooks/whatsapp` with the verify token, and subscribe to `messages`. The server must already run with the variables: Meta checks it at once.
 

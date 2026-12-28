@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shippings s SET failed_attempts = s.failed_attempts + 1, held_at = CASE WHEN s.failed_attempts + 1 >= n.delivery_attempts THEN now() END FROM settings n WHERE s.id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "04dfecb9d9519b855c29c83e2a820489a8aa56407aa755c1ccfa6d9c63354aca"
+}

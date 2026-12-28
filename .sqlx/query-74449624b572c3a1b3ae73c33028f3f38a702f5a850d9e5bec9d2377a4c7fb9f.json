@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.status AS \"status: ParcelStatus\", extract(epoch FROM i.status_since)::bigint AS \"since!\", k.url AS \"tracking_url?\",\n                  CASE WHEN k.provider IS NOT NULL THEN k.status END AS \"inbound: InboundStatus\",\n                  EXISTS (SELECT 1 FROM problems p WHERE p.item_id = i.id AND p.closed_at IS NULL) AS \"has_problem!\"\n           FROM items i JOIN transport_orders t ON t.id = i.transport_order_id LEFT JOIN trackers k ON k.item_id = i.id\n           WHERE t.request_id = $1 ORDER BY i.created_at, i.id LIMIT 1",
+  "query": "SELECT i.status AS \"status: ParcelStatus\", extract(epoch FROM i.status_since)::bigint AS \"since!\", k.url AS \"tracking_url?\",\n                  CASE WHEN k.provider IS NOT NULL THEN k.status END AS \"inbound: InboundStatus\",\n                  EXISTS (SELECT 1 FROM problems p WHERE p.item_id = i.id AND p.closed_at IS NULL) AS \"has_problem!\",\n                  s.status AS \"shipping?: ShippingStatus\", extract(epoch FROM s.status_since)::bigint AS \"shipping_since\"\n           FROM items i JOIN transport_orders t ON t.id = i.transport_order_id LEFT JOIN trackers k ON k.item_id = i.id\n           LEFT JOIN shippings s ON s.transport_order_id = t.id\n           WHERE t.request_id = $1 ORDER BY i.created_at, i.id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -66,6 +66,37 @@
         "name": "has_problem!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "shipping?: ShippingStatus",
+        "type_info": {
+          "Custom": {
+            "name": "shipping_status",
+            "kind": {
+              "Enum": [
+                "packing",
+                "shipped",
+                "arrived",
+                "delivering",
+                "ready",
+                "delivered"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "shipping_since",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -78,8 +109,10 @@
       null,
       true,
       null,
+      null,
+      false,
       null
     ]
   },
-  "hash": "c705669413d5423740383141918d41e1f63834be056efde545d1d062f30b3f31"
+  "hash": "74449624b572c3a1b3ae73c33028f3f38a702f5a850d9e5bec9d2377a4c7fb9f"
 }

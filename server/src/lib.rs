@@ -2,6 +2,7 @@ pub mod audit;
 pub mod auth;
 pub mod codes;
 pub mod db;
+pub mod delivery_code;
 pub mod email;
 pub mod error;
 pub mod handlers;

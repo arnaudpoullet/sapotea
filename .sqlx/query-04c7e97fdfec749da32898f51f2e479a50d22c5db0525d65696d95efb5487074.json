@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO carrier_payments (id, organisation_id, month, euros, reference, sent_by) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (organisation_id, month) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Numeric",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "04c7e97fdfec749da32898f51f2e479a50d22c5db0525d65696d95efb5487074"
+}

@@ -3,8 +3,8 @@
 
 use super::ledger::{self, Entry};
 use super::requests::set_status;
-use super::{parcels, payouts};
-use crate::model::enums::{LedgerAccount, PayoutStatus, RequestStatus, TransportMode};
+use super::{parcels, payouts, shippings};
+use crate::model::enums::{LedgerAccount, ParcelStatus, PayoutStatus, RequestStatus, TransportMode};
 use crate::model::offer::{Rates, share_of};
 use crate::model::order::{AdminOrder, Order, ShipTo, ShopperPayout};
 use rust_decimal::Decimal;
@@ -131,6 +131,30 @@ pub async fn refund(connection: &mut PgConnection, request_id: Uuid, actor_id: O
     set_status(connection, request_id, RequestStatus::Refunded, actor_id).await
 }
 
+/// The carrier lost or damaged goods that the shopper bought well. The customer gets everything back, the
+/// carrier earns nothing, and we pay for the rest. Call with the order locked.
+pub async fn refund_loss(connection: &mut PgConnection, order: &Locked, actor_id: Uuid) -> Result<(), sqlx::Error> {
+    let request_id = order.request_id;
+    let earned = sqlx::query_scalar!(
+        r#"SELECT coalesce(-sum(euros), 0) AS "euros!" FROM ledger_entries WHERE request_id = $1 AND account = 'carrier'"#,
+        request_id
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    let entries = [
+        Entry::new(LedgerAccount::Customer, -order.total),
+        Entry::of(LedgerAccount::Carrier, order.carrier_id, earned),
+        Entry::new(LedgerAccount::Commission, order.total - earned),
+    ];
+    ledger::record(&mut *connection, request_id, &entries).await?;
+    shippings::ground(&mut *connection, request_id).await?;
+    let payment_id = sqlx::query_scalar!("SELECT id FROM payments WHERE request_id = $1 AND status = 'accepted' AND difference_id IS NULL", request_id)
+        .fetch_one(&mut *connection)
+        .await?;
+    payouts::refund(&mut *connection, payment_id).await?;
+    set_status(connection, request_id, RequestStatus::Refunded, Some(actor_id)).await
+}
+
 pub async fn set_verified_price(executor: impl PgExecutor<'_>, request_id: Uuid, price: Decimal) -> Result<(), sqlx::Error> {
     sqlx::query!("UPDATE orders SET verified_price = $2 WHERE request_id = $1", request_id, price).execute(executor).await?;
     Ok(())
@@ -179,7 +203,11 @@ pub async fn of_shopper(connection: &mut PgConnection, shopper_id: Uuid) -> Resu
     let orders = rows.into_iter().map(|row| Order {
         request_id: row.id,
         reference: row.reference,
-        status: row.status,
+        // For the shopper, goods that the carrier lost after checking them are a finished order.
+        status: match parcels.get(&row.id) {
+            Some(parcel) if row.status == RequestStatus::Refunded && parcel.status == ParcelStatus::Received => RequestStatus::Closed,
+            _ => row.status,
+        },
         store: row.store,
         url: row.url,
         product: row.product,

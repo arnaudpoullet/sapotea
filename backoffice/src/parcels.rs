@@ -1,6 +1,7 @@
 //! What a carrier's staff do with the parcels that shoppers send. Often on a phone, parcel in hand.
 
 use crate::catalogue::{goods_name, goods_options, grams, kilograms, size_name, size_options};
+use crate::deliveries::shipping_name;
 use crate::i18n::{Locale, t, td_string, use_i18n};
 use crate::organisations::organisation_page;
 use crate::session::error_text;
@@ -8,21 +9,24 @@ use crate::zones::mode_name;
 use common::client;
 use common::format::{duration, money};
 use common::model::access::Permission;
-use common::model::enums::{DifferenceStatus, InboundStatus, OrganisationKind, ParcelStatus, ProblemKind, SiteKind, SiteStatus, TransportMode};
+use common::model::enums::{DifferenceStatus, InboundStatus, OrganisationKind, ParcelStatus, ProblemKind, ShippingStatus, SiteKind, SiteStatus, TransportMode};
 use common::model::error::ErrorCode;
 use common::model::parcel::{Arrival, CarrierParcel, Contents, Inbound, NewProblem, ParcelCheck, ParcelView, Problem, is_valid_note};
 use common::model::places::Places;
 use common::model::pricing::Catalogue;
 use common::model::site::Site;
-use common::routes::{ABS_CATALOGUE, ABS_PLACES, abs_parcel_arrival, abs_parcel_check, abs_parcel_problem, abs_parcels, abs_sites};
+use common::routes::{ABS_CATALOGUE, ABS_PLACES, BACKOFFICE_MOUNT, abs_parcel_arrival, abs_parcel_check, abs_parcel_problem, abs_parcels, abs_sites};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
+use leptos_router::components::A;
+use leptos_router::hooks::use_query_map;
 use strum::IntoEnumIterator;
 use ui::action::Action;
 use ui::style::{BUTTON, INPUT, LINK};
 use ui::time::now;
 use uuid::Uuid;
 
+const QUERY_REFERENCE: &str = "reference";
 const LABEL: &str = "flex flex-col gap-1";
 const FORM: &str = "flex flex-col gap-4 border-t border-ink/30 pt-4";
 
@@ -35,7 +39,7 @@ pub fn status_name(locale: Locale, status: ParcelStatus) -> &'static str {
     }
 }
 
-fn problem_name(locale: Locale, kind: ProblemKind) -> &'static str {
+pub fn problem_name(locale: Locale, kind: ProblemKind) -> &'static str {
     match kind {
         ProblemKind::WrongItem => td_string!(locale, parcels.wrong_item),
         ProblemKind::Damaged => td_string!(locale, parcels.damaged),
@@ -59,6 +63,13 @@ fn view_name(locale: Locale, view: ParcelView) -> &'static str {
         ParcelView::Problem => td_string!(locale, parcels.view_problem),
         ParcelView::ToPay => td_string!(locale, parcels.view_to_pay),
     }
+}
+
+/// Opens the parcels page on this one, wherever it is.
+pub fn reference_link(organisation_id: Uuid, reference: &str) -> impl IntoView + use<> {
+    let reference = reference.to_owned();
+    let href = format!("{BACKOFFICE_MOUNT}/organisations/{organisation_id}/parcels?{QUERY_REFERENCE}={reference}");
+    view! { <A href attr:class=LINK>{reference}</A> }
 }
 
 /// The store's tracking link and what its delivery company says.
@@ -102,6 +113,7 @@ enum Open {
 struct Work {
     organisation_id: Uuid,
     can_check: bool,
+    can_ship: bool,
     action: Action,
     shown: RwSignal<ParcelView>,
     search: RwSignal<String>,
@@ -137,19 +149,21 @@ impl Work {
 pub fn ParcelsPage() -> impl IntoView {
     organisation_page(|membership| {
         let shown = membership.kind == OrganisationKind::Carrier && membership.allows(Permission::ParcelsView);
-        shown.then(|| view! { <Parcels organisation_id=membership.organisation_id can_check=membership.allows(Permission::ParcelsCheck)/> })
+        shown.then(|| view! { <Parcels organisation_id=membership.organisation_id can_check=membership.allows(Permission::ParcelsCheck) can_ship=membership.allows(Permission::TransportManage)/> })
     })
 }
 
 #[component]
-fn Parcels(organisation_id: Uuid, can_check: bool) -> impl IntoView {
+fn Parcels(organisation_id: Uuid, can_check: bool, can_ship: bool) -> impl IntoView {
     let i18n = use_i18n();
+    let reference = use_query_map().with_untracked(|query| query.get(QUERY_REFERENCE)).unwrap_or_default();
     let work = Work {
         organisation_id,
         can_check,
+        can_ship,
         action: Action::default(),
-        shown: RwSignal::new(ParcelView::Expected),
-        search: RwSignal::new(String::new()),
+        shown: RwSignal::new(if reference.is_empty() { ParcelView::Expected } else { ParcelView::Received }),
+        search: RwSignal::new(reference),
         page: RwSignal::new(0),
         parcels: RwSignal::new(None),
         catalogue: RwSignal::new(None),
@@ -222,8 +236,10 @@ fn ParcelCard(parcel: CarrierParcel, work: Work) -> impl IntoView {
         site_id,
         mode,
         delivery_mode,
+        shipping,
         ..
     } = parcel;
+    let has_left = shipping.is_some_and(|status| status > ShippingStatus::Packing);
     let country = StoredValue::new(parcel.country);
     let transport = move || match mode {
         TransportMode::Air => td_string!(i18n.get_locale(), rates.air),
@@ -238,7 +254,7 @@ fn ParcelCard(parcel: CarrierParcel, work: Work) -> impl IntoView {
         Some(Open::Arrival(open)) if open == id => view! { <ArrivalForm id country work/> }.into_any(),
         // Its options need the catalogue.
         Some(Open::Check(open)) if open == id && work.catalogue.with(Option::is_some) => view! { <CheckForm id country site_id initial=checked.unwrap_or(announced) work/> }.into_any(),
-        Some(Open::Problem(open)) if open == id => view! { <ProblemForm id country site_id is_received=status == ParcelStatus::Received work/> }.into_any(),
+        Some(Open::Problem(open)) if open == id => view! { <ProblemForm id country site_id is_received=status == ParcelStatus::Received has_left work/> }.into_any(),
         _ => ().into_any(),
     };
     let has_arrived = status >= ParcelStatus::DeliveredToWarehouse && site_id.is_some();
@@ -246,9 +262,9 @@ fn ParcelCard(parcel: CarrierParcel, work: Work) -> impl IntoView {
         view! {
             <Show when=move || !matches!(work.open.get(), Some(Open::Arrival(open) | Open::Check(open) | Open::Problem(open)) if open == id)>
                 <div class="flex flex-wrap gap-4">
-                    <button class=BUTTON on:click=move |_| work.open.set(Some(Open::Check(id)))>
+                    {shipping.is_none().then(|| view! { <button class=BUTTON on:click=move |_| work.open.set(Some(Open::Check(id)))>
                         {move || if status == ParcelStatus::Received { td_string!(i18n.get_locale(), parcels.check_again) } else { td_string!(i18n.get_locale(), parcels.check) }}
-                    </button>
+                    </button> })}
                     {(!has_arrived).then(|| view! { <button class="underline" on:click=move |_| work.open.set(Some(Open::Arrival(id)))>{t!(i18n, parcels.arrived)}</button> })}
                     <button class="underline" on:click=move |_| work.open.set(Some(Open::Problem(id)))>{t!(i18n, parcels.report)}</button>
                 </div>
@@ -274,6 +290,8 @@ fn ParcelCard(parcel: CarrierParcel, work: Work) -> impl IntoView {
                 };
                 view! { <p>{text} " " {money(difference.amount, &difference.currency)}</p> }
             })}
+            {shipping.map(|status| view! { <p>{move || shipping_name(i18n.get_locale(), status)}</p> })}
+            {(work.can_ship && status == ParcelStatus::Received).then(|| view! { <A href=format!("{BACKOFFICE_MOUNT}/organisations/{}/labels/{id}", work.organisation_id) attr:class=format!("{LINK} self-start")>{t!(i18n, transport.label)}</A> })}
             {buttons}
             {form}
         </li>
@@ -392,7 +410,7 @@ fn CheckForm(id: Uuid, country: StoredValue<String>, site_id: Option<Uuid>, init
 }
 
 #[component]
-fn ProblemForm(id: Uuid, country: StoredValue<String>, site_id: Option<Uuid>, is_received: bool, work: Work) -> impl IntoView {
+fn ProblemForm(id: Uuid, country: StoredValue<String>, site_id: Option<Uuid>, is_received: bool, has_left: bool, work: Work) -> impl IntoView {
     let i18n = use_i18n();
     let site = site_text(site_id);
     let note = RwSignal::new(String::new());
@@ -403,8 +421,10 @@ fn ProblemForm(id: Uuid, country: StoredValue<String>, site_id: Option<Uuid>, is
         event.prevent_default();
         let kind = kind.get_untracked();
         let note = note.get_untracked();
-        let site_id = site.get_untracked().parse().ok().filter(|_| kind != ProblemKind::Lost);
-        let is_complete = is_valid_note(&note) && (site_id.is_some() || kind == ProblemKind::Lost);
+        // On its way, no warehouse has it.
+        let has_site = kind != ProblemKind::Lost && !has_left;
+        let site_id = site.get_untracked().parse().ok().filter(|_| has_site);
+        let is_complete = is_valid_note(&note) && (site_id.is_some() || !has_site);
         let problem = is_complete.then_some(NewProblem { kind, note, site_id }).ok_or(ErrorCode::InvalidValue);
         let call = async move { client::post_empty(&abs_parcel_problem(work.organisation_id, id), &problem?).await };
         work.action.run(call, move |()| work.done());
@@ -417,12 +437,12 @@ fn ProblemForm(id: Uuid, country: StoredValue<String>, site_id: Option<Uuid>, is
     view! {
         <form class=FORM on:submit=submit>
             <fieldset class="flex flex-wrap gap-4"><legend>{t!(i18n, parcels.report)}</legend>{kinds.into_iter().map(choice).collect_view()}</fieldset>
-            <Show when=move || kind.get() != ProblemKind::Lost><SiteField country chosen=site work/></Show>
+            <Show when=move || kind.get() != ProblemKind::Lost && !has_left><SiteField country chosen=site work/></Show>
             <label class=LABEL>{t!(i18n, parcels.note)}
                 <textarea class=INPUT required maxlength="500" rows="3" bind:value=note></textarea>
-                <small>{t!(i18n, parcels.note_hint)}</small>
+                <small>{if is_received { t!(i18n, transport.problem_hint).into_any() } else { t!(i18n, parcels.note_hint).into_any() }}</small>
             </label>
-            <FormEnd work label=Signal::derive(move || td_string!(i18n.get_locale(), parcels.send_report))/>
+            <FormEnd work label=Signal::derive(move || if is_received { td_string!(i18n.get_locale(), transport.report) } else { td_string!(i18n.get_locale(), parcels.send_report) })/>
         </form>
     }
 }

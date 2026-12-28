@@ -66,8 +66,7 @@ pub async fn cancel_advance(executor: impl PgExecutor<'_>, request_id: Uuid) -> 
 pub async fn release_balance(connection: &mut PgConnection, request_id: Uuid) -> Result<Option<Decimal>, sqlx::Error> {
     let order = sqlx::query!(
         r#"SELECT d.shopper_id, o.price, d.commission_bps, a.euros AS advance,
-                  NOT EXISTS (SELECT 1 FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = r.id AND i.status <> 'received')
-                  AND r.status = 'ordered' AS "is_received!"
+                  (SELECT bool_and(i.status = 'received') FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = r.id) IS TRUE AS "is_received!"
            FROM requests r JOIN orders d ON d.request_id = r.id JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id
            JOIN payouts a ON a.request_id = r.id AND a.kind = 'advance' WHERE r.id = $1"#,
         request_id

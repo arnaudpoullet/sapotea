@@ -1,4 +1,4 @@
-# Applied once, by a person. Holds the state of the two stages.
+# Applied once, by a person. Holds the state of the other stages.
 resource "google_storage_bucket" "state" {
   name                        = var.state_bucket
   location                    = var.region

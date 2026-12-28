@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO expeditions (id, organisation_id, mode, origin, destination, reference, departs_at, arrives_at)\n         SELECT $1, $2, $3, o.code, d.code, $6, to_timestamp($7::bigint), to_timestamp($8::bigint)\n         FROM countries o, countries d WHERE o.code = $4 AND d.code = $5 RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "transport_mode",
+            "kind": {
+              "Enum": [
+                "air",
+                "sea"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f799b5aa1758d817117ecf8fd3909df8dcd5b5e6267c195889342710fd00586d"
+}

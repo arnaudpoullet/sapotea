@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.shopper_id, o.price, d.commission_bps, a.euros AS advance,\n                  NOT EXISTS (SELECT 1 FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = r.id AND i.status <> 'received')\n                  AND r.status = 'ordered' AS \"is_received!\"\n           FROM requests r JOIN orders d ON d.request_id = r.id JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id\n           JOIN payouts a ON a.request_id = r.id AND a.kind = 'advance' WHERE r.id = $1",
+  "query": "SELECT d.shopper_id, o.price, d.commission_bps, a.euros AS advance,\n                  (SELECT bool_and(i.status = 'received') FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = r.id) IS TRUE AS \"is_received!\"\n           FROM requests r JOIN orders d ON d.request_id = r.id JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id\n           JOIN payouts a ON a.request_id = r.id AND a.kind = 'advance' WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -67,5 +67,5 @@
       null
     ]
   },
-  "hash": "ada45396c13344ccbfbd6f729e3e59a7bc2d6652dd5107c997ecbff7dcdc18e8"
+  "hash": "a0d5d6cf4c3ba7649b41d35eb7c108a76dfe9275f4c35e571e826e3fcbb9e9c4"
 }

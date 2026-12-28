@@ -7,7 +7,7 @@ use crate::outbox;
 use crate::services::Services;
 use common::dal::outbox::NewEmail;
 use common::dal::{shoppers, users};
-use common::model::enums::{Locale, ProblemKind};
+use common::model::enums::{AttemptReason, Locale, ProblemKind};
 use common::routes::{BACKOFFICE_MOUNT, page_orders, page_request, page_shopping};
 use rust_i18n::t;
 use sqlx::PgConnection;
@@ -74,6 +74,41 @@ pub enum Notification {
         request_id: Uuid,
         product: String,
     },
+    /// It left the carrier's country.
+    ParcelShipped {
+        request_id: Uuid,
+        product: String,
+    },
+    ParcelArrived {
+        request_id: Uuid,
+        product: String,
+    },
+    OutForDelivery {
+        request_id: Uuid,
+        product: String,
+        code: String,
+    },
+    ReadyForPickup {
+        request_id: Uuid,
+        product: String,
+        code: String,
+        /// The pickup point.
+        place: String,
+    },
+    DeliveryFailed {
+        request_id: Uuid,
+        product: String,
+        reason: AttemptReason,
+    },
+    ParcelDelivered {
+        request_id: Uuid,
+        product: String,
+    },
+    /// The carrier lost or damaged it.
+    LossRefunded {
+        request_id: Uuid,
+        product: String,
+    },
     // To every member of a shopper organisation.
     /// The customer has paid.
     OfferAccepted {
@@ -135,6 +170,13 @@ impl Notification {
             Self::ParcelReceived { .. } => "parcel_received",
             Self::DifferenceDue { .. } => "difference_due",
             Self::DifferencePaid { .. } => "difference_paid",
+            Self::ParcelShipped { .. } => "parcel_shipped",
+            Self::ParcelArrived { .. } => "parcel_arrived",
+            Self::OutForDelivery { .. } => "out_for_delivery",
+            Self::ReadyForPickup { .. } => "ready_for_pickup",
+            Self::DeliveryFailed { .. } => "delivery_failed",
+            Self::ParcelDelivered { .. } => "parcel_delivered",
+            Self::LossRefunded { .. } => "loss_refunded",
             Self::OfferAccepted { .. } => "offer_accepted",
             Self::OrderLost { .. } => "order_lost",
             Self::AdvanceSent { .. } => "advance_sent",
@@ -161,6 +203,13 @@ impl Notification {
             | Self::ParcelReceived { product, .. }
             | Self::DifferenceDue { product, .. }
             | Self::DifferencePaid { product, .. }
+            | Self::ParcelShipped { product, .. }
+            | Self::ParcelArrived { product, .. }
+            | Self::OutForDelivery { product, .. }
+            | Self::ReadyForPickup { product, .. }
+            | Self::DeliveryFailed { product, .. }
+            | Self::ParcelDelivered { product, .. }
+            | Self::LossRefunded { product, .. }
             | Self::OfferAccepted { product, .. }
             | Self::OrderLost { product, .. }
             | Self::AdvanceSent { product, .. }
@@ -180,6 +229,12 @@ impl Notification {
                 let key = format!("problems.{}", kind.as_ref());
                 let kind = t!(&key, locale = locale.as_ref());
                 vec![("problem", kind.into()), ("note", on_one_line(note))]
+            }
+            Self::OutForDelivery { code, .. } => vec![("code", code.clone())],
+            Self::ReadyForPickup { code, place, .. } => vec![("place", on_one_line(place)), ("code", code.clone())],
+            Self::DeliveryFailed { reason, .. } => {
+                let key = format!("attempts.{}", reason.as_ref());
+                vec![("reason", t!(&key, locale = locale.as_ref()).into())]
             }
             _ => Vec::new(),
         }
@@ -204,7 +259,14 @@ impl Notification {
             | Self::RequestExpired { request_id, .. }
             | Self::ParcelReceived { request_id, .. }
             | Self::DifferenceDue { request_id, .. }
-            | Self::DifferencePaid { request_id, .. } => page_request(locale, *request_id),
+            | Self::DifferencePaid { request_id, .. }
+            | Self::ParcelShipped { request_id, .. }
+            | Self::ParcelArrived { request_id, .. }
+            | Self::OutForDelivery { request_id, .. }
+            | Self::ReadyForPickup { request_id, .. }
+            | Self::DeliveryFailed { request_id, .. }
+            | Self::ParcelDelivered { request_id, .. }
+            | Self::LossRefunded { request_id, .. } => page_request(locale, *request_id),
             Self::OfferAccepted { shopper_id, .. }
             | Self::OrderLost { shopper_id, .. }
             | Self::AdvanceSent { shopper_id, .. }
@@ -233,7 +295,10 @@ impl Notification {
             hours = detail("hours"),
             amount = detail("amount"),
             problem = detail("problem"),
-            note = detail("note")
+            note = detail("note"),
+            code = detail("code"),
+            place = detail("place"),
+            reason = detail("reason")
         );
         (subject.into(), body.into())
     }
@@ -299,6 +364,26 @@ mod tests {
                 amount: "6 560 XOF".into(),
             },
             Notification::DifferencePaid { request_id, product: product.clone() },
+            Notification::ParcelShipped { request_id, product: product.clone() },
+            Notification::ParcelArrived { request_id, product: product.clone() },
+            Notification::OutForDelivery {
+                request_id,
+                product: product.clone(),
+                code: "0412".into(),
+            },
+            Notification::ReadyForPickup {
+                request_id,
+                product: product.clone(),
+                code: "0412".into(),
+                place: "Kiosk".into(),
+            },
+            Notification::DeliveryFailed {
+                request_id,
+                product: product.clone(),
+                reason: AttemptReason::WrongAddress,
+            },
+            Notification::ParcelDelivered { request_id, product: product.clone() },
+            Notification::LossRefunded { request_id, product: product.clone() },
             Notification::ParcelProblem {
                 shopper_id,
                 product: product.clone(),

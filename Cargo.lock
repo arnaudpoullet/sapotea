@@ -372,6 +372,7 @@ dependencies = [
 name = "backoffice"
 version = "0.1.0"
 dependencies = [
+ "barcoders",
  "common",
  "console_error_panic_hook",
  "leptos",
@@ -398,6 +399,12 @@ dependencies = [
  "rustc-demangle",
  "windows-link",
 ]
+
+[[package]]
+name = "barcoders"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3826fb6e98ec72c0c0db8c9a40af4932d16793021027469857e84c1b50a1e8f"
 
 [[package]]
 name = "base16"

@@ -8,8 +8,10 @@ mod pricing;
 mod requests;
 mod session;
 mod settings;
+mod shippings;
 mod shoppers;
 mod sites;
+mod statements;
 mod stores;
 mod testing;
 
@@ -24,6 +26,7 @@ use crate::session::Gate;
 use crate::settings::SettingsPage;
 use crate::shoppers::ShoppersPage;
 use crate::sites::SitesPage;
+use crate::statements::StatementsPage;
 use crate::stores::StoresPage;
 use crate::testing::{TestBanner, provide_tools};
 use common::routes::ADMIN_MOUNT;
@@ -52,6 +55,7 @@ fn App() -> impl IntoView {
                     <Route path=path!("/requests/:request_id") view=RequestPage/>
                     <Route path=path!("/payments") view=PaymentsPage/>
                     <Route path=path!("/payouts") view=PayoutsPage/>
+                    <Route path=path!("/statements") view=StatementsPage/>
                     <Route path=path!("/shoppers") view=ShoppersPage/>
                     <Route path=path!("/stores") view=StoresPage/>
                     <Route path=path!("/phones") view=PhonesPage/>
@@ -72,6 +76,7 @@ fn Navigation() -> impl IntoView {
             {link("/requests", "Requests")}
             {link("/payments", "Payments")}
             {link("/payouts", "Payouts")}
+            {link("/statements", "Carrier statements")}
             {link("/shoppers", "Shoppers")}
             {link("/stores", "Stores")}
             {link("/sites", "Sites")}

@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-  # Pull requests can only restore caches saved by main.
+  # Pull requests can only restore caches saved by the branch they target.
   push:
-    branches: [main]
+    branches: [staging, production]
 
 permissions:
   contents: read

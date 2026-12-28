@@ -86,5 +86,13 @@
   "extra_refunded": "We could not use your last payment, and we are sending it back. You still have the exact amount to pay.",
   "checking_extra": "We are checking your payment. We will tell you when it is confirmed.",
   "extra_over": "You no longer have to pay the extra amount of",
-  "checking_old_extra": "We are looking for the payment that you told us about, and we will send it back."
+  "checking_old_extra": "We are looking for the payment that you told us about, and we will send it back.",
+  "closed": "Delivered",
+  "shipped": "The product is travelling to your country.",
+  "arrived": "The product has arrived in your country. The carrier is preparing its delivery.",
+  "delivering": "The product is out for delivery.",
+  "ready": "The product is waiting for you at the pickup point.",
+  "delivered": "You have received the product.",
+  "code": "Your delivery code",
+  "code_hint": "Give it only when you have the parcel in your hands."
 }

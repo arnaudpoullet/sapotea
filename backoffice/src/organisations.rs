@@ -141,7 +141,7 @@ pub fn organisation_page<V: IntoView + 'static>(content: impl Fn(Membership) -> 
     };
     move || match membership() {
         Some(membership) => view! {
-            <h1 class="text-3xl">{membership.organisation_name.clone()}</h1>
+            <h1 class="print:hidden text-3xl">{membership.organisation_name.clone()}</h1>
             <Sections membership=membership.clone()/>
             {content(membership)}
         }
@@ -160,9 +160,12 @@ fn Sections(membership: Membership) -> impl IntoView {
     let base = format!("{BACKOFFICE_MOUNT}/organisations/{id}");
     let class = "text-brand underline";
     view! {
-        <nav class="my-4 flex flex-wrap gap-4">
+        <nav class="print:hidden my-4 flex flex-wrap gap-4">
             {allows(Permission::TeamView).then(|| view! { <A href=base.clone() exact=true attr:class=class>{t!(i18n, common.team)}</A> })}
             {allows(Permission::ParcelsView).then(|| view! { <A href=format!("{base}/parcels") attr:class=class>{t!(i18n, parcels.title)}</A> })}
+            {allows(Permission::TransportManage).then(|| view! { <A href=format!("{base}/expeditions") attr:class=class>{t!(i18n, transport.expeditions)}</A> })}
+            {(allows(Permission::DeliveriesMake) || allows(Permission::PickupsHandle)).then(|| view! { <A href=format!("{base}/deliveries") attr:class=class>{t!(i18n, transport.deliveries)}</A> })}
+            {allows(Permission::StatementsView).then(|| view! { <A href=format!("{base}/statements") attr:class=class>{t!(i18n, transport.statements)}</A> })}
             {allows(Permission::SitesView).then(|| view! { <A href=format!("{base}/sites") attr:class=class>{t!(i18n, common.sites)}</A> })}
             {allows(Permission::ZonesView).then(|| view! { <A href=format!("{base}/delivery-zones") attr:class=class>{t!(i18n, common.zones)}</A> })}
             {allows(Permission::RatesView).then(|| view! { <A href=format!("{base}/rates") attr:class=class>{t!(i18n, rates.title)}</A> })}

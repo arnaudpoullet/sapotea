@@ -107,11 +107,44 @@
     "balance_sent": {
       "subject": "Votre solde pour %{product} est envoyé",
       "body": "Bonjour %{name},\n\nNous vous avons envoyé le reste de votre argent pour : %{product}.\n\n%{link}"
+    },
+    "parcel_shipped": {
+      "subject": "%{product} est en route vers vous",
+      "body": "Bonjour %{name},\n\n%{product} a quitté l'entrepôt du transporteur et voyage vers votre pays.\n\nSuivez votre demande ici :\n\n%{link}"
+    },
+    "parcel_arrived": {
+      "subject": "%{product} est arrivé dans votre pays",
+      "body": "Bonjour %{name},\n\n%{product} est arrivé dans votre pays. Nous vous dirons quand vous pourrez l'avoir.\n\n%{link}"
+    },
+    "out_for_delivery": {
+      "subject": "%{product} est en cours de livraison",
+      "body": "Bonjour %{name},\n\nLe livreur vous apporte : %{product}.\n\nVotre code de livraison est %{code}. Ne le donnez qu'une fois le colis entre vos mains.\n\n%{link}"
+    },
+    "ready_for_pickup": {
+      "subject": "Vous pouvez retirer %{product}",
+      "body": "Bonjour %{name},\n\n%{product} vous attend ici : %{place}.\n\nVotre code de livraison est %{code}. Ne le donnez qu'une fois le colis entre vos mains.\n\n%{link}"
+    },
+    "delivery_failed": {
+      "subject": "Nous n'avons pas pu livrer %{product}",
+      "body": "Bonjour %{name},\n\nLe livreur n'a pas pu livrer : %{product}. La raison : %{reason}.\n\nLe livreur repassera, ou nous vous contacterons. Votre code de livraison ne change pas.\n\n%{link}"
+    },
+    "parcel_delivered": {
+      "subject": "Vous avez reçu %{product}",
+      "body": "Bonjour %{name},\n\n%{product} vous a été livré. Merci de votre confiance.\n\nSi vous ne l'avez pas reçu, répondez à ce message.\n\n%{link}"
+    },
+    "loss_refunded": {
+      "subject": "Nous vous remboursons pour %{product}",
+      "body": "Bonjour %{name},\n\nNous sommes désolés : %{product} a été perdu ou abîmé en route. Nous vous renvoyons tout ce que vous avez payé.\n\n%{link}"
     }
   },
   "problems": {
     "wrong_item": "Article incorrect ou incomplet",
     "damaged": "Endommagé",
     "lost": "Perdu"
+  },
+  "attempts": {
+    "absent": "il n'y avait personne",
+    "unreachable": "vous étiez injoignable",
+    "wrong_address": "l'adresse est introuvable"
   }
 }

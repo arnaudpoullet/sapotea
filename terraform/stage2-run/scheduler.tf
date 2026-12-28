@@ -1,5 +1,5 @@
 resource "google_cloud_scheduler_job" "send_emails" {
-  name             = "sapotea-send-emails"
+  name             = "${local.prefix}-send-emails"
   schedule         = "* * * * *"
   time_zone        = "Etc/UTC"
   attempt_deadline = "120s"
@@ -23,7 +23,7 @@ resource "google_cloud_scheduler_job" "send_emails" {
 }
 
 resource "google_cloud_scheduler_job" "expire_requests" {
-  name             = "sapotea-expire-requests"
+  name             = "${local.prefix}-expire-requests"
   schedule         = "*/5 * * * *"
   time_zone        = "Etc/UTC"
   attempt_deadline = "120s"
@@ -47,7 +47,7 @@ resource "google_cloud_scheduler_job" "expire_requests" {
 }
 
 resource "google_cloud_scheduler_job" "update_tracking" {
-  name             = "sapotea-update-tracking"
+  name             = "${local.prefix}-update-tracking"
   schedule         = "17 * * * *"
   time_zone        = "Etc/UTC"
   attempt_deadline = "120s"

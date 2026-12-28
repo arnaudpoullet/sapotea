@@ -1,0 +1,87 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.status AS \"status: ShippingStatus\", e.reference AS \"expedition?\", k.first_name || ' ' || k.last_name AS courier,\n                  s.held_at IS NOT NULL AS \"is_held!\", s.wrong_codes >= n.delivery_code_attempts AS \"is_locked!\"\n           FROM shippings s JOIN transport_orders t ON t.id = s.transport_order_id CROSS JOIN settings n\n           LEFT JOIN expeditions e ON e.id = s.expedition_id LEFT JOIN users k ON k.id = s.courier_id WHERE t.request_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status: ShippingStatus",
+        "type_info": {
+          "Custom": {
+            "name": "shipping_status",
+            "kind": {
+              "Enum": [
+                "packing",
+                "shipped",
+                "arrived",
+                "delivering",
+                "ready",
+                "delivered"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "expedition?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "courier",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "is_held!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "is_locked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e2251825893c26ae192b71a5f2b28736d59ca28f640a0eeda354aa0f2baddb55"
+}

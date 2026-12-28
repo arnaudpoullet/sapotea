@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id AS user_id, u.first_name || ' ' || u.last_name AS \"name!\" FROM memberships m JOIN users u ON u.id = m.user_id\n           WHERE m.organisation_id = $1 AND m.roles && $2 AND u.suspended_at IS NULL ORDER BY 2, 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "organisation_role[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "organisation_role",
+                  "kind": {
+                    "Enum": [
+                      "owner",
+                      "operations",
+                      "finance",
+                      "support",
+                      "pickup_point",
+                      "courier",
+                      "associate"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ea6d2fe5b921e229e89b05e6068474c95c64c644081d8cf8fce7562f7cc27218"
+}

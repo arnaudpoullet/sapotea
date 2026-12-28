@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO containers (id, shipping_id, barcode)\n         SELECT $1, $2, r.reference FROM items i JOIN transport_orders t ON t.id = i.transport_order_id JOIN requests r ON r.id = t.request_id WHERE i.id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4241f630f8158291ba380643f0ed1b605a8bd82d01fa03532b746b5319c0a7e"
+}

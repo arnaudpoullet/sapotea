@@ -1,6 +1,6 @@
 # Parcels
 
-Once a shopper has bought the goods, the store sends a parcel to the carrier. The carrier checks it, and that check releases the shopper's balance. The business rules are in the [specification](../../plans/sapotea-specification.md), sections 3 to 5. Transport to the customer is not built yet.
+Once a shopper has bought the goods, the store sends a parcel to the carrier. The carrier checks it, and that check releases the shopper's balance. The business rules are in the [specification](../../plans/sapotea-specification.md), sections 3 to 5. What follows is in [Transport and delivery](delivery-to-customers.md).
 
 ## From purchase to reception
 
@@ -12,9 +12,9 @@ Once a shopper has bought the goods, the store sends a parcel to the carrier. Th
 ## Rules
 
 - **A status only goes forwards.** `parcels::advance` and `parcels::put_at` are the only places that change it. Every change is stored in `item_events`.
-- **A problem is a flag beside the status**, not a status. An item has one open problem at most: another report replaces it, and only a check closes it.
+- **A problem is a flag beside the status**, not a status. An item has one open problem at most: another report replaces it, and a check closes it. Once the parcel was checked and has joined an expedition, [an admin decides](delivery-to-customers.md#rules).
 - The balance is created by the first check only: the shopper's price, less the commission and the advance. A later problem does not touch it. If an advance is recorded with another amount before the balance is sent, the balance follows it.
-- The shopper reads the carrier's note. The customer only learns that there is a problem, and the carrier never sees who the customer is.
+- The shopper reads the carrier's note. The customer only learns that there is a problem, and the carrier sees who the customer is only after the check.
 - Every member sees the parcels that no site has yet. Once a site has one, members who are limited to other sites no longer find it.
 - A parcel is received at an active office or warehouse of the carrier, in the store's country.
 - Never log or audit a tracking number, a tracking link or a note. Don't put a number in a URL either, because URLs are logged.
@@ -23,8 +23,9 @@ Once a shopper has bought the goods, the store sends a parcel to the carrier. Th
 
 - `offer_options.rate_card` keeps the carrier's prices as they were at the offer. The check prices the real parcel with them, and with the offer's exchange rate, never with today's. For the same reason, the dimensions of a package size can't change once an offer or a parcel uses it (`SizeUsed`): deactivate it and add another.
 - A lighter parcel gives nothing back. Below `currencies.min_difference`, the difference is `absorbed`: our commission pays the carrier. Otherwise it is `due`, and the customer pays it like an offer, with no time limit.
-- A new check replaces a difference that is still due, unless the customer says they paid it. Then an admin has to look for the money first (`PaymentChecking`). A customer can still declare a payment for a cancelled difference, and its money goes back. What was paid or absorbed is final.
-- Suspending a customer cancels what they had not finished paying, and their money goes back. The difference stays due. Suspending the shopper changes nothing.
+- A new check replaces a difference that is still due, unless the customer says they paid it. Then an admin has to look for the money first (`PaymentChecking`). A customer can still declare a payment for a cancelled difference, and its money goes back. A new check never changes what was paid or absorbed.
+- Suspending a customer cancels what they had not finished paying, and their money goes back. The difference stays due, and the request gets the flag `suspended_customer`. An admin restores the account, or has our commission pay (`differences::waive`). Suspending the shopper changes nothing.
+- A lost or damaged parcel cancels a difference that is due or paid, and refunds it (`differences::cancel`). One that we absorbed stays. The next check makes a new one.
 - A parcel that no rule prices is refused with `NoPrice`, and nothing changes.
 - A payment with a `difference_id` is not for the offer. Queries about "the payment of a request" must say which one they want.
 

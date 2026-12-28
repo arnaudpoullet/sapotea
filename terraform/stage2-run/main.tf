@@ -1,6 +1,8 @@
 # What changes with each deployment.
 
 locals {
+  # Everything of an environment starts with it.
+  prefix   = "sapotea-${var.environment}"
   base_url = "https://${var.domain}"
 
   social_secrets = {
@@ -15,7 +17,7 @@ locals {
     "WHATSAPP_VERIFY_TOKEN",
   ]
   trackingmore_secrets = ["TRACKINGMORE_API_KEY", "TRACKINGMORE_WEBHOOK_SECRET"]
-  # The secret of DATABASE_URL is sapotea-database_url.
+  # The secret of DATABASE_URL is sapotea-production-database_url.
   secrets = toset(concat(
     ["DATABASE_URL", "COOKIE_KEY", "JWT_SECRET", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY"],
     flatten([for provider in var.social_providers : local.social_secrets[provider]]),
@@ -24,7 +26,7 @@ locals {
   ))
   is_staging = var.environment == "staging"
   settings = merge({
-    ASSETS_BUCKET               = "${var.project_id}-assets"
+    ASSETS_BUCKET               = "${var.project_id}-${var.environment}-assets"
     BASE_URL                    = local.base_url
     PAYMENT_ORANGE_MONEY_NUMBER = var.payment_orange_money_number
     PAYMENT_WAVE_NUMBER         = var.payment_wave_number
@@ -32,19 +34,19 @@ locals {
     SES_FROM_EMAIL              = var.email_from
     SES_SMTP_HOST               = var.ses_smtp_host
     SUPPORT_EMAIL               = var.support_email
-    }, local.is_staging ? { ENV = "staging" } : {})
+  }, local.is_staging ? { ENV = "staging" } : {})
 }
 
 data "google_service_account" "runtime" {
-  account_id = "sapotea-runtime"
+  account_id = "${local.prefix}-runtime"
 }
 
 data "google_service_account" "scheduler" {
-  account_id = "sapotea-scheduler"
+  account_id = "${local.prefix}-scheduler"
 }
 
 resource "google_cloud_run_v2_service" "server" {
-  name     = "sapotea"
+  name     = local.prefix
   location = var.region
 
   template {
@@ -88,7 +90,7 @@ resource "google_cloud_run_v2_service" "server" {
           name = env.value
           value_source {
             secret_key_ref {
-              secret  = "sapotea-${lower(env.value)}"
+              secret  = "${local.prefix}-${lower(env.value)}"
               version = "latest"
             }
           }

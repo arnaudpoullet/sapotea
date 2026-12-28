@@ -1,6 +1,8 @@
 pub mod audit;
 pub mod auth;
 pub mod carriers;
+pub mod deliveries;
+pub mod expeditions;
 pub mod health;
 pub mod landing;
 pub mod offers;
@@ -16,6 +18,7 @@ pub mod settings;
 pub mod shoppers;
 pub mod sites;
 pub mod social;
+pub mod statements;
 pub mod stores;
 pub mod tasks;
 pub mod testing;

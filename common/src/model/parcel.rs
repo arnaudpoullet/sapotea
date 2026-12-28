@@ -1,7 +1,8 @@
 //! A parcel that a carrier receives, as each side sees it.
 
-use super::enums::{DeliveryMode, DifferenceStatus, InboundStatus, ParcelStatus, ProblemKind, TransportMode};
+use super::enums::{DeliveryMode, DifferenceStatus, InboundStatus, ParcelStatus, ProblemKind, ShippingStatus, TransportMode};
 use super::payment::OwnPayment;
+use super::shipping::{AdminShipping, CustomerShipping};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use strum::{AsRefStr, EnumIter};
@@ -53,6 +54,8 @@ pub struct CustomerParcel {
     pub inbound: Option<InboundStatus>,
     /// Without a word about what it is: we are looking into it.
     pub has_problem: bool,
+    /// Once it leaves the carrier's warehouse.
+    pub shipping: Option<CustomerShipping>,
 }
 
 /// What a parcel holds: announced by the shopper, or found by the carrier.
@@ -120,6 +123,8 @@ pub struct CarrierParcel {
     pub inbound: Option<Inbound>,
     pub problem: Option<Problem>,
     pub difference: Option<Difference>,
+    /// Once it joined an expedition. It can't be checked again.
+    pub shipping: Option<ShippingStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +153,7 @@ pub struct AdminParcel {
     pub events: Vec<ParcelEvent>,
     pub problems: Vec<PastProblem>,
     pub difference: Option<Difference>,
+    pub shipping: Option<AdminShipping>,
 }
 
 /// It is here, and not checked yet.

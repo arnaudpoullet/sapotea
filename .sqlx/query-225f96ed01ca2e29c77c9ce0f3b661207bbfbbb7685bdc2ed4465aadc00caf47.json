@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO delivery_attempts (id, shipping_id, courier_id, reason, note) VALUES ($1, $2, $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "attempt_reason",
+            "kind": {
+              "Enum": [
+                "absent",
+                "unreachable",
+                "wrong_address"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "225f96ed01ca2e29c77c9ce0f3b661207bbfbbb7685bdc2ed4465aadc00caf47"
+}

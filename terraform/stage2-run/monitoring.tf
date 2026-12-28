@@ -1,5 +1,5 @@
 resource "google_monitoring_notification_channel" "email" {
-  display_name = "Sapotea alerts"
+  display_name = "Sapotea ${var.environment} alerts"
   type         = "email"
   labels = {
     email_address = var.alert_email
@@ -8,7 +8,7 @@ resource "google_monitoring_notification_channel" "email" {
 
 # The server logs every unexpected failure as an error, and Cloud Scheduler every call that fails.
 resource "google_monitoring_alert_policy" "errors" {
-  display_name = "Sapotea errors"
+  display_name = "Sapotea ${var.environment} errors"
   combiner     = "OR"
 
   conditions {

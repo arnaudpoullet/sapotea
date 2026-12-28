@@ -130,6 +130,28 @@ pub const PATH_PARCELS: &str = "/parcels";
 pub const PATH_PARCEL_ARRIVAL: &str = "/parcels/{item_id}/arrival";
 pub const PATH_PARCEL_CHECK: &str = "/parcels/{item_id}/check";
 pub const PATH_PARCEL_PROBLEM: &str = "/parcels/{item_id}/problem";
+pub const PATH_EXPEDITIONS: &str = "/expeditions";
+pub const PATH_EXPEDITION: &str = "/expeditions/{expedition_id}";
+pub const PATH_EXPEDITION_PARCEL: &str = "/expeditions/{expedition_id}/parcels/{item_id}";
+pub const PATH_EXPEDITION_DEPARTURE: &str = "/expeditions/{expedition_id}/departure";
+pub const PATH_EXPEDITION_ARRIVAL: &str = "/expeditions/{expedition_id}/arrival";
+pub const PATH_PARCEL_LABEL: &str = "/parcels/{item_id}/label";
+pub const PATH_COURIERS: &str = "/couriers";
+/// Every parcel in the destination country, for those who organise deliveries.
+pub const PATH_SHIPPINGS: &str = "/shippings";
+/// A courier's own.
+pub const PATH_DELIVERIES: &str = "/deliveries";
+/// At the pickup points where the member works.
+pub const PATH_PICKUPS: &str = "/pickups";
+pub const PATH_SHIPPING_COURIER: &str = "/shippings/{shipping_id}/courier";
+pub const PATH_SHIPPING_START: &str = "/shippings/{shipping_id}/start";
+pub const PATH_SHIPPING_TRANSFER: &str = "/shippings/{shipping_id}/transfer";
+pub const PATH_SHIPPING_READY: &str = "/shippings/{shipping_id}/ready";
+pub const PATH_SHIPPING_DELIVERY: &str = "/shippings/{shipping_id}/delivery";
+pub const PATH_SHIPPING_PROBLEM: &str = "/shippings/{shipping_id}/problem";
+pub const PATH_SHIPPING_FAILURE: &str = "/shippings/{shipping_id}/failure";
+/// Also for admins, for every carrier.
+pub const PATH_STATEMENTS: &str = "/statements";
 
 /// Admin
 pub const PATH_ADMIN_RATE_CARDS: &str = "/organisations/{organisation_id}/rate-cards";
@@ -149,7 +171,17 @@ pub const PATH_TRACKING_CARRIERS: &str = "/tracking-carriers";
 pub const PATH_TESTING: &str = "/testing";
 pub const PATH_TEST_PAYMENT: &str = "/testing/payments/{payment_id}";
 pub const PATH_TEST_TRACKING: &str = "/testing/requests/{request_id}/tracking";
+/// We pay for a heavier parcel instead of a suspended customer.
+pub const PATH_REQUEST_WAIVER: &str = "/requests/{request_id}/waiver";
 pub const PATH_REQUEST_LOSS: &str = "/requests/{request_id}/loss";
+/// What an admin decides about a delivery.
+pub const PATH_REQUEST_CODE: &str = "/requests/{request_id}/delivery-code";
+pub const PATH_REQUEST_DELIVERY: &str = "/requests/{request_id}/delivery";
+pub const PATH_REQUEST_RETRY: &str = "/requests/{request_id}/delivery-retry";
+pub const PATH_REQUEST_PROBLEM_END: &str = "/requests/{request_id}/problem-end";
+pub const PATH_REQUEST_LOSS_REFUND: &str = "/requests/{request_id}/loss-refund";
+pub const PATH_STATEMENT_PAYMENT: &str = "/organisations/{organisation_id}/statement-payments";
+pub const ABS_ADMIN_STATEMENTS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_STATEMENTS);
 pub const PATH_PAYOUTS: &str = "/payouts";
 pub const PATH_PAYOUT_SENT: &str = "/payouts/{payout_id}/sent";
 /// Advances that shoppers have to give back.
@@ -359,6 +391,10 @@ pub fn abs_request_tracking(request_id: Uuid) -> String {
     fill(ADMIN_BASE, "", PATH_REQUEST_TRACKING, &[request_id])
 }
 
+pub fn abs_request_waiver(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST_WAIVER, &[request_id])
+}
+
 pub fn abs_request_loss(request_id: Uuid) -> String {
     fill(ADMIN_BASE, "", PATH_REQUEST_LOSS, &[request_id])
 }
@@ -379,6 +415,102 @@ pub fn abs_parcel_check(organisation_id: Uuid, item_id: Uuid) -> String {
 
 pub fn abs_parcel_problem(organisation_id: Uuid, item_id: Uuid) -> String {
     fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_PARCEL_PROBLEM, &[organisation_id, item_id])
+}
+
+pub fn abs_expeditions(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_EXPEDITIONS, &[organisation_id])
+}
+
+pub fn abs_expedition(organisation_id: Uuid, expedition_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_EXPEDITION, &[organisation_id, expedition_id])
+}
+
+pub fn abs_expedition_parcel(organisation_id: Uuid, expedition_id: Uuid, item_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_EXPEDITION_PARCEL, &[organisation_id, expedition_id, item_id])
+}
+
+pub fn abs_expedition_departure(organisation_id: Uuid, expedition_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_EXPEDITION_DEPARTURE, &[organisation_id, expedition_id])
+}
+
+pub fn abs_expedition_arrival(organisation_id: Uuid, expedition_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_EXPEDITION_ARRIVAL, &[organisation_id, expedition_id])
+}
+
+pub fn abs_parcel_label(organisation_id: Uuid, item_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_PARCEL_LABEL, &[organisation_id, item_id])
+}
+
+pub fn abs_couriers(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_COURIERS, &[organisation_id])
+}
+
+pub fn abs_shippings(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHIPPINGS, &[organisation_id])
+}
+
+pub fn abs_deliveries(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_DELIVERIES, &[organisation_id])
+}
+
+pub fn abs_pickups(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_PICKUPS, &[organisation_id])
+}
+
+pub fn abs_shipping_courier(organisation_id: Uuid, shipping_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHIPPING_COURIER, &[organisation_id, shipping_id])
+}
+
+pub fn abs_shipping_start(organisation_id: Uuid, shipping_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHIPPING_START, &[organisation_id, shipping_id])
+}
+
+pub fn abs_shipping_transfer(organisation_id: Uuid, shipping_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHIPPING_TRANSFER, &[organisation_id, shipping_id])
+}
+
+pub fn abs_shipping_ready(organisation_id: Uuid, shipping_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHIPPING_READY, &[organisation_id, shipping_id])
+}
+
+pub fn abs_shipping_delivery(organisation_id: Uuid, shipping_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHIPPING_DELIVERY, &[organisation_id, shipping_id])
+}
+
+pub fn abs_shipping_problem(organisation_id: Uuid, shipping_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHIPPING_PROBLEM, &[organisation_id, shipping_id])
+}
+
+pub fn abs_shipping_failure(organisation_id: Uuid, shipping_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_SHIPPING_FAILURE, &[organisation_id, shipping_id])
+}
+
+pub fn abs_statements(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_STATEMENTS, &[organisation_id])
+}
+
+pub fn abs_request_code(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST_CODE, &[request_id])
+}
+
+pub fn abs_request_delivery(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST_DELIVERY, &[request_id])
+}
+
+pub fn abs_request_retry(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST_RETRY, &[request_id])
+}
+
+pub fn abs_request_problem_end(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST_PROBLEM_END, &[request_id])
+}
+
+pub fn abs_request_loss_refund(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST_LOSS_REFUND, &[request_id])
+}
+
+pub fn abs_statement_payment(organisation_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_STATEMENT_PAYMENT, &[organisation_id])
 }
 
 pub fn abs_stub_checkout(payment_id: Uuid) -> String {

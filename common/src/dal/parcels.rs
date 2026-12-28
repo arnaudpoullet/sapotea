@@ -1,10 +1,11 @@
 //! What carriers receive. Every change locks the request first, then the item.
 
-use super::differences;
+use super::{differences, shippings};
 use crate::model::access::SiteScope;
-use crate::model::enums::{DeliveryMode, DifferenceStatus, InboundStatus, ParcelStatus, ProblemKind, TransportMode};
+use crate::model::enums::{DeliveryMode, DifferenceStatus, InboundStatus, ParcelStatus, ProblemKind, ProblemOutcome, ShippingStatus, TransportMode};
 use crate::model::organisation::Membership;
 use crate::model::parcel::{AdminParcel, CarrierParcel, Contents, CustomerParcel, Difference, Inbound, ParcelEvent, ParcelView, PastProblem, Problem, ShopperParcel};
+use crate::model::shipping::CustomerShipping;
 use sqlx::{PgConnection, PgExecutor};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -158,7 +159,7 @@ pub async fn open_problem(connection: &mut PgConnection, item_id: Uuid, kind: Pr
     if known {
         return Ok(false);
     }
-    close_problem(&mut *connection, item_id, actor_id).await?;
+    close_problem(&mut *connection, item_id, ProblemOutcome::Replaced, actor_id).await?;
     sqlx::query!(
         "INSERT INTO problems (id, item_id, kind, note, opened_by) VALUES ($1, $2, $3, $4, $5)",
         Uuid::new_v4(),
@@ -172,15 +173,21 @@ pub async fn open_problem(connection: &mut PgConnection, item_id: Uuid, kind: Pr
     Ok(true)
 }
 
-pub async fn close_problem(executor: impl PgExecutor<'_>, item_id: Uuid, actor_id: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query!("UPDATE problems SET closed_at = now(), closed_by = $2 WHERE item_id = $1 AND closed_at IS NULL", item_id, actor_id)
-        .execute(executor)
-        .await?;
-    Ok(())
+/// Returns `false` if none was open.
+pub async fn close_problem(executor: impl PgExecutor<'_>, item_id: Uuid, outcome: ProblemOutcome, actor_id: Uuid) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query!(
+        "UPDATE problems SET closed_at = now(), closed_by = $2, outcome = $3 WHERE item_id = $1 AND closed_at IS NULL",
+        item_id,
+        actor_id,
+        outcome as ProblemOutcome,
+    )
+    .execute(executor)
+    .await?;
+    Ok(result.rows_affected() == 1)
 }
 
 /// What a member sees: every parcel that no site has yet, and those of their sites. Those that waited
-/// longest first, except the received ones. `search` is a part of the request's reference.
+/// longest first, except the received ones, which leave the list with their expedition unless someone looks for them. `search` is a part of the request's reference.
 pub async fn of_carrier(executor: impl PgExecutor<'_>, membership: &Membership, view: ParcelView, search: &str, page: i64, page_size: i64) -> Result<Vec<CarrierParcel>, sqlx::Error> {
     let limit = match &membership.access.sites {
         SiteScope::All => None,
@@ -193,14 +200,16 @@ pub async fn of_carrier(executor: impl PgExecutor<'_>, membership: &Membership, 
                   i.goods_type_id, i.package_size_id, i.weight_g, i.site_id,
                   k.url AS "tracking_url?", k.number AS "number?", k.carrier AS "carrier?", k.status AS "inbound?: InboundStatus", k.provider IS NOT NULL AS "followed?",
                   p.kind AS "kind?: ProblemKind", p.note AS "note?", extract(epoch FROM p.opened_at)::bigint AS opened_at,
-                  d.status AS "difference?: DifferenceStatus", d.euros AS "euros?", d.amount AS "amount?", d.currency AS "currency?"
+                  d.status AS "difference?: DifferenceStatus", d.euros AS "euros?", d.amount AS "amount?", d.currency AS "currency?",
+                  h.status AS "shipping?: ShippingStatus"
            FROM items i JOIN transport_orders t ON t.id = i.transport_order_id JOIN requests r ON r.id = t.request_id
            JOIN stores s ON s.id = r.store_id JOIN cities c ON c.id = r.city_id
            JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id
            LEFT JOIN trackers k ON k.item_id = i.id LEFT JOIN problems p ON p.item_id = i.id AND p.closed_at IS NULL
            LEFT JOIN price_differences d ON d.request_id = r.id AND d.status <> 'cancelled'
-           WHERE t.organisation_id = $1 AND ($2::uuid[] IS NULL OR i.site_id IS NULL OR i.site_id = ANY ($2)) AND position(upper($3) IN r.reference) > 0
-             AND CASE $4 WHEN 'expected' THEN i.status < 'received' AND p.id IS NULL WHEN 'received' THEN i.status = 'received'
+           LEFT JOIN shippings h ON h.transport_order_id = t.id AND h.expedition_id IS NOT NULL
+           WHERE t.organisation_id = $1 AND r.status = 'ordered' AND ($2::uuid[] IS NULL OR i.site_id IS NULL OR i.site_id = ANY ($2)) AND position(upper($3) IN r.reference) > 0
+             AND CASE $4 WHEN 'expected' THEN i.status < 'received' AND p.id IS NULL WHEN 'received' THEN i.status = 'received' AND ($3 <> '' OR coalesce(h.status, 'packing') = 'packing')
                          WHEN 'problem' THEN p.id IS NOT NULL ELSE d.status IS NOT DISTINCT FROM 'due' END
            ORDER BY CASE WHEN $4 <> 'received' THEN i.status_since END, i.status_since DESC, i.id LIMIT $5 OFFSET $6"#,
         membership.organisation_id,
@@ -246,6 +255,7 @@ pub async fn of_carrier(executor: impl PgExecutor<'_>, membership: &Membership, 
             (Some(status), Some(euros), Some(amount), Some(currency)) => Some(Difference { status, euros, amount, currency }),
             _ => None,
         },
+        shipping: row.shipping,
     });
     Ok(parcels.collect())
 }
@@ -293,17 +303,27 @@ pub async fn of_shopper(executor: impl PgExecutor<'_>, shopper_id: Uuid) -> Resu
 }
 
 pub async fn of_customer(executor: impl PgExecutor<'_>, request_id: Uuid) -> Result<Option<CustomerParcel>, sqlx::Error> {
-    sqlx::query_as!(
-        CustomerParcel,
+    let row = sqlx::query!(
         r#"SELECT i.status AS "status: ParcelStatus", extract(epoch FROM i.status_since)::bigint AS "since!", k.url AS "tracking_url?",
                   CASE WHEN k.provider IS NOT NULL THEN k.status END AS "inbound: InboundStatus",
-                  EXISTS (SELECT 1 FROM problems p WHERE p.item_id = i.id AND p.closed_at IS NULL) AS "has_problem!"
+                  EXISTS (SELECT 1 FROM problems p WHERE p.item_id = i.id AND p.closed_at IS NULL) AS "has_problem!",
+                  s.status AS "shipping?: ShippingStatus", extract(epoch FROM s.status_since)::bigint AS "shipping_since"
            FROM items i JOIN transport_orders t ON t.id = i.transport_order_id LEFT JOIN trackers k ON k.item_id = i.id
+           LEFT JOIN shippings s ON s.transport_order_id = t.id
            WHERE t.request_id = $1 ORDER BY i.created_at, i.id LIMIT 1"#,
         request_id
     )
     .fetch_optional(executor)
-    .await
+    .await?;
+    Ok(row.map(|row| CustomerParcel {
+        status: row.status,
+        since: row.since,
+        tracking_url: row.tracking_url,
+        inbound: row.inbound,
+        has_problem: row.has_problem,
+        // The server computes the code, which is never stored.
+        shipping: row.shipping.zip(row.shipping_since).map(|(status, since)| CustomerShipping { status, since, code: None }),
+    }))
 }
 
 pub async fn for_admin(connection: &mut PgConnection, request_id: Uuid) -> Result<Option<AdminParcel>, sqlx::Error> {
@@ -347,6 +367,7 @@ pub async fn for_admin(connection: &mut PgConnection, request_id: Uuid) -> Resul
         inbound: inbound(row.url, row.number, row.carrier, row.inbound, row.followed),
         events,
         problems,
-        difference: differences::of_request(connection, request_id).await?,
+        difference: differences::of_request(&mut *connection, request_id).await?,
+        shipping: shippings::for_admin(connection, request_id).await?,
     }))
 }

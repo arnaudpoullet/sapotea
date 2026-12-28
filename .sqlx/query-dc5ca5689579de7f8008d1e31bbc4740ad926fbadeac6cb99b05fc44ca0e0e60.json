@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE expeditions SET status = $2, departed_at = coalesce(departed_at, now()), arrived_at = CASE WHEN $2 = 'arrived'::expedition_status THEN now() END WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "expedition_status",
+            "kind": {
+              "Enum": [
+                "planned",
+                "departed",
+                "arrived"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc5ca5689579de7f8008d1e31bbc4740ad926fbadeac6cb99b05fc44ca0e0e60"
+}

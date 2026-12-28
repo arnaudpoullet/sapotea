@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status AS \"status: ExpeditionStatus\" FROM expeditions WHERE id = $1 AND organisation_id = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status: ExpeditionStatus",
+        "type_info": {
+          "Custom": {
+            "name": "expedition_status",
+            "kind": {
+              "Enum": [
+                "planned",
+                "departed",
+                "arrived"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fbc1755945da26c233510ab64ab16c61b481bf9037d283636ccccf0253033293"
+}

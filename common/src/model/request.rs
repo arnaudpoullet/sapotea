@@ -70,7 +70,7 @@ impl NewRequest {
 }
 
 impl Destination {
-    fn is_valid(&self) -> bool {
+    pub fn is_valid(&self) -> bool {
         let Self::Home(address) = self else {
             return true;
         };
@@ -144,6 +144,10 @@ pub enum RequestFlag {
     Problem,
     /// The shopper bought the goods, and gave no tracking link. No parcel arrived either.
     Untracked,
+    /// Too many failed home deliveries or wrong codes.
+    DeliveryBlocked,
+    /// Their customer is suspended, and still has to pay for a heavier parcel.
+    SuspendedCustomer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +177,8 @@ pub struct AdminRequestDetail {
     pub customer: String,
     pub customer_email: String,
     pub customer_phone: Option<Phone>,
+    pub customer_id: Uuid,
+    pub customer_suspended: bool,
     /// Oldest first.
     pub events: Vec<RequestEvent>,
     /// Newest first.

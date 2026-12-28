@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, r.reference, i.status AS \"status: ParcelStatus\", extract(epoch FROM i.status_since)::bigint AS \"since!\", s.name AS store, s.country,\n                  r.url, r.product, r.variant, r.quantity, c.name AS city, t.delivery_mode AS \"delivery_mode: DeliveryMode\", t.mode AS \"mode: TransportMode\",\n                  o.goods_type_id AS announced_type, o.package_size_id AS announced_size, o.weight_g AS announced_weight,\n                  i.goods_type_id, i.package_size_id, i.weight_g, i.site_id,\n                  k.url AS \"tracking_url?\", k.number AS \"number?\", k.carrier AS \"carrier?\", k.status AS \"inbound?: InboundStatus\", k.provider IS NOT NULL AS \"followed?\",\n                  p.kind AS \"kind?: ProblemKind\", p.note AS \"note?\", extract(epoch FROM p.opened_at)::bigint AS opened_at,\n                  d.status AS \"difference?: DifferenceStatus\", d.euros AS \"euros?\", d.amount AS \"amount?\", d.currency AS \"currency?\"\n           FROM items i JOIN transport_orders t ON t.id = i.transport_order_id JOIN requests r ON r.id = t.request_id\n           JOIN stores s ON s.id = r.store_id JOIN cities c ON c.id = r.city_id\n           JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id\n           LEFT JOIN trackers k ON k.item_id = i.id LEFT JOIN problems p ON p.item_id = i.id AND p.closed_at IS NULL\n           LEFT JOIN price_differences d ON d.request_id = r.id AND d.status <> 'cancelled'\n           WHERE t.organisation_id = $1 AND ($2::uuid[] IS NULL OR i.site_id IS NULL OR i.site_id = ANY ($2)) AND position(upper($3) IN r.reference) > 0\n             AND CASE $4 WHEN 'expected' THEN i.status < 'received' AND p.id IS NULL WHEN 'received' THEN i.status = 'received'\n                         WHEN 'problem' THEN p.id IS NOT NULL ELSE d.status IS NOT DISTINCT FROM 'due' END\n           ORDER BY CASE WHEN $4 <> 'received' THEN i.status_since END, i.status_since DESC, i.id LIMIT $5 OFFSET $6",
+  "query": "SELECT i.id, r.reference, i.status AS \"status: ParcelStatus\", extract(epoch FROM i.status_since)::bigint AS \"since!\", s.name AS store, s.country,\n                  r.url, r.product, r.variant, r.quantity, c.name AS city, t.delivery_mode AS \"delivery_mode: DeliveryMode\", t.mode AS \"mode: TransportMode\",\n                  o.goods_type_id AS announced_type, o.package_size_id AS announced_size, o.weight_g AS announced_weight,\n                  i.goods_type_id, i.package_size_id, i.weight_g, i.site_id,\n                  k.url AS \"tracking_url?\", k.number AS \"number?\", k.carrier AS \"carrier?\", k.status AS \"inbound?: InboundStatus\", k.provider IS NOT NULL AS \"followed?\",\n                  p.kind AS \"kind?: ProblemKind\", p.note AS \"note?\", extract(epoch FROM p.opened_at)::bigint AS opened_at,\n                  d.status AS \"difference?: DifferenceStatus\", d.euros AS \"euros?\", d.amount AS \"amount?\", d.currency AS \"currency?\",\n                  h.status AS \"shipping?: ShippingStatus\"\n           FROM items i JOIN transport_orders t ON t.id = i.transport_order_id JOIN requests r ON r.id = t.request_id\n           JOIN stores s ON s.id = r.store_id JOIN cities c ON c.id = r.city_id\n           JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id\n           LEFT JOIN trackers k ON k.item_id = i.id LEFT JOIN problems p ON p.item_id = i.id AND p.closed_at IS NULL\n           LEFT JOIN price_differences d ON d.request_id = r.id AND d.status <> 'cancelled'\n           LEFT JOIN shippings h ON h.transport_order_id = t.id AND h.expedition_id IS NOT NULL\n           WHERE t.organisation_id = $1 AND r.status = 'ordered' AND ($2::uuid[] IS NULL OR i.site_id IS NULL OR i.site_id = ANY ($2)) AND position(upper($3) IN r.reference) > 0\n             AND CASE $4 WHEN 'expected' THEN i.status < 'received' AND p.id IS NULL WHEN 'received' THEN i.status = 'received' AND ($3 <> '' OR coalesce(h.status, 'packing') = 'packing')\n                         WHEN 'problem' THEN p.id IS NOT NULL ELSE d.status IS NOT DISTINCT FROM 'due' END\n           ORDER BY CASE WHEN $4 <> 'received' THEN i.status_since END, i.status_since DESC, i.id LIMIT $5 OFFSET $6",
   "describe": {
     "columns": [
       {
@@ -406,6 +406,31 @@
             "name": "currency"
           }
         }
+      },
+      {
+        "ordinal": 32,
+        "name": "shipping?: ShippingStatus",
+        "type_info": {
+          "Custom": {
+            "name": "shipping_status",
+            "kind": {
+              "Enum": [
+                "packing",
+                "shipped",
+                "arrived",
+                "delivering",
+                "ready",
+                "delivered"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "status"
+          }
+        }
       }
     ],
     "parameters": {
@@ -450,8 +475,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "abfff7ce7d73ac06d2eebad7a5877a95e07bd10d820903e0b885b05bbe2e77bb"
+  "hash": "70d075fbdb09ecdba1da6b29261f62569e2daf708e4082c7ad68cba00df8be08"
 }

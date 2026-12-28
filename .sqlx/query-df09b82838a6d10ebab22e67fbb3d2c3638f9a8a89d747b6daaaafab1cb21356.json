@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status AS \"status: ShippingStatus\", extract(epoch FROM created_at)::bigint AS \"at!\" FROM shipping_events WHERE shipping_id = $1 ORDER BY created_at, status, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status: ShippingStatus",
+        "type_info": {
+          "Custom": {
+            "name": "shipping_status",
+            "kind": {
+              "Enum": [
+                "packing",
+                "shipped",
+                "arrived",
+                "delivering",
+                "ready",
+                "delivered"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "shipping_events",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "df09b82838a6d10ebab22e67fbb3d2c3638f9a8a89d747b6daaaafab1cb21356"
+}

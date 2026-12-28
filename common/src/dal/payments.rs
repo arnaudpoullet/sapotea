@@ -285,6 +285,22 @@ pub async fn cancel_of_customer(connection: &mut PgConnection, customer_id: Uuid
     Ok(())
 }
 
+pub struct Paid {
+    pub id: Uuid,
+    pub euros: Decimal,
+}
+
+/// The payment that settled this price difference, if any, which now goes back.
+pub async fn refund_difference(executor: impl PgExecutor<'_>, difference_id: Uuid) -> Result<Option<Paid>, sqlx::Error> {
+    sqlx::query_as!(
+        Paid,
+        r#"UPDATE payments SET status = 'refunded' WHERE difference_id = $1 AND status = 'accepted' RETURNING id, received_euros AS "euros!""#,
+        difference_id
+    )
+    .fetch_optional(executor)
+    .await
+}
+
 /// No money was found. Call with the payment locked.
 pub async fn reject(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!("UPDATE payments SET status = 'rejected' WHERE id = $1", id).execute(executor).await?;

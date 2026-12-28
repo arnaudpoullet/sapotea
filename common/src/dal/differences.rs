@@ -2,7 +2,7 @@
 
 use super::ledger::{self, Entry};
 use super::orders::Locked;
-use super::payments;
+use super::{payments, payouts};
 use crate::model::enums::{DeliveryMode, DifferenceStatus, LedgerAccount, PaymentStatus};
 use crate::model::offer::share_of;
 use crate::model::parcel::{Difference, OwnDifference};
@@ -159,16 +159,60 @@ pub async fn change(connection: &mut PgConnection, order: &Locked, quote: &Quote
     if !is_absorbed {
         return Ok(Changed::Due(amount));
     }
-    // The carrier did the work. Our commission pays for it.
+    absorb(connection, order, euros).await?;
+    Ok(nothing_due)
+}
+
+/// The carrier did the work. Our commission pays for it.
+async fn absorb(connection: &mut PgConnection, order: &Locked, euros: Decimal) -> Result<(), sqlx::Error> {
     let share = euros - share_of(euros, order.rates().commission_bps);
     let entries = [Entry::of(LedgerAccount::Carrier, order.carrier_id, -share), Entry::new(LedgerAccount::Commission, share)];
-    ledger::record(connection, order.request_id, &entries).await?;
-    Ok(nothing_due)
+    ledger::record(connection, order.request_id, &entries).await
+}
+
+/// We pay what a suspended customer still owes. Returns `false`, and changes nothing, if nothing is due
+/// or they can pay it themselves. Call with the order locked.
+pub async fn waive(connection: &mut PgConnection, order: &Locked) -> Result<bool, sqlx::Error> {
+    let euros = sqlx::query_scalar!(
+        "UPDATE price_differences d SET status = 'absorbed' FROM users u
+         WHERE d.request_id = $1 AND d.status = 'due' AND u.id = $2 AND u.suspended_at IS NOT NULL RETURNING d.euros",
+        order.request_id,
+        order.customer_id,
+    )
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some(euros) = euros else { return Ok(false) };
+    absorb(connection, order, euros).await?;
+    Ok(true)
+}
+
+/// The parcel is lost or damaged: the customer owes nothing for its weight, and gets back what they paid.
+/// Returns whether money goes back. What we paid ourselves stays. Call with the order locked.
+pub async fn cancel(connection: &mut PgConnection, order: &Locked) -> Result<bool, sqlx::Error> {
+    let request_id = order.request_id;
+    let ended = sqlx::query_scalar!(
+        "UPDATE price_differences SET status = 'cancelled' WHERE request_id = $1 AND status IN ('due', 'paid') RETURNING id",
+        request_id
+    )
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some(id) = ended else { return Ok(false) };
+    // Money that arrives for it later goes back too.
+    payments::cancel_active(connection, request_id).await?;
+    let Some(paid) = payments::refund_difference(&mut *connection, id).await? else { return Ok(false) };
+    payouts::refund(&mut *connection, paid.id).await?;
+    record_paid(connection, order, -paid.euros).await?;
+    Ok(true)
 }
 
 /// The customer paid it. Call with the order locked, after recording the payment.
 pub async fn set_paid(connection: &mut PgConnection, order: &Locked, id: Uuid, euros: Decimal) -> Result<(), sqlx::Error> {
     sqlx::query!("UPDATE price_differences SET status = 'paid' WHERE id = $1", id).execute(&mut *connection).await?;
+    record_paid(connection, order, euros).await
+}
+
+/// A negative amount takes back what was recorded.
+async fn record_paid(connection: &mut PgConnection, order: &Locked, euros: Decimal) -> Result<(), sqlx::Error> {
     let commission = share_of(euros, order.rates().commission_bps);
     let entries = [
         Entry::new(LedgerAccount::Customer, euros),

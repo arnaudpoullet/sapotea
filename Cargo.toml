@@ -61,6 +61,8 @@ leptos_i18n_build = "=0.6.4"
 wasm-bindgen = "=0.2.130"
 web-sys = { version = "0.3", features = ["Coordinates", "Geolocation", "Navigator", "Position", "Window"] }
 console_error_panic_hook = "0.1"
+# Code 128 on parcel labels.
+barcoders = { version = "2", default-features = false, features = ["std"] }
 gloo-net = { version = "0.8", features = ["http"] }
 
 [profile.dev]

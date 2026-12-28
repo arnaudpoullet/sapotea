@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM requests r WHERE r.id IN (\n             SELECT t.request_id FROM shippings s JOIN transport_orders t ON t.id = s.transport_order_id JOIN expeditions e ON e.id = s.expedition_id\n             WHERE e.id = $1 AND e.organisation_id = $2)\n         ORDER BY r.id FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c6f80af3e98c2a90c8c9f9b9981cb7cea082fdfc7b671d7a9ee6d80f6e68d794"
+}

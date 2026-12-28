@@ -2,6 +2,7 @@ use crate::auth::middleware::{load_session, require_admin};
 use crate::handlers::audit::audit_routes;
 use crate::handlers::auth::auth_routes;
 use crate::handlers::carriers::admin_carrier_routes;
+use crate::handlers::deliveries::admin_delivery_routes;
 use crate::handlers::health::health_routes;
 use crate::handlers::landing::redirect_to_language;
 use crate::handlers::organisations::{admin_routes, backoffice_routes};
@@ -15,6 +16,7 @@ use crate::handlers::settings::settings_routes;
 use crate::handlers::shoppers::admin_shopper_routes;
 use crate::handlers::sites::admin_site_routes;
 use crate::handlers::social::social_routes;
+use crate::handlers::statements::admin_statement_routes;
 use crate::handlers::stores::{admin_store_routes, store_routes};
 use crate::handlers::tasks::task_routes;
 use crate::handlers::testing::admin_testing_routes;
@@ -65,6 +67,8 @@ pub fn build_router(options: LeptosOptions, services: Services) -> Router {
         .merge(admin_tracking_routes())
         .merge(admin_testing_routes())
         .merge(admin_parcel_routes())
+        .merge(admin_delivery_routes())
+        .merge(admin_statement_routes())
         .layer(from_fn(require_admin));
     // Only in a test environment.
     let stub = match services.payments.as_deref() {

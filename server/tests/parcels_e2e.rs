@@ -1,15 +1,14 @@
 mod test_utils;
 
 use axum::http::StatusCode;
-use axum::response::Response;
-use common::model::access::{Access, SiteScope};
+use common::model::access::SiteScope;
 use common::model::enums::{DifferenceStatus, LedgerAccount, OrganisationRole, ParcelStatus, PayoutKind, PayoutStatus, ProblemKind, ShopperStatus, SiteKind, TransportMode};
 use common::model::error::ErrorCode;
 use common::model::order::{ItemPrice, Order, ShopperPayout};
-use common::model::parcel::{Arrival, CarrierParcel, Contents, Loss, NewProblem, ParcelCheck, ParcelView};
+use common::model::parcel::{Arrival, CarrierParcel, Loss, NewProblem, ParcelView};
 use common::model::payment::{PaymentStarted, Payout, PayoutSent, Receipt, StartDifference};
 use common::model::pricing::{Catalogue, RateCard, UpdateRateCard};
-use common::model::request::{AdminRequest, FlagCount, RequestFlag, RequestHistory};
+use common::model::request::{AdminRequest, FlagCount, RequestFlag};
 use common::model::shopper::Suspension;
 use common::routes::*;
 use rust_decimal::{Decimal, dec};
@@ -22,47 +21,9 @@ async fn parcels(app: &TestApp, carrier: Uuid, cookie: &str, view: ParcelView) -
     json(app.get(&abs_parcels(carrier, view, "", 0), Some(cookie)).await).await
 }
 
-async fn item(app: &TestApp, request: Uuid) -> Uuid {
-    sqlx::query_scalar("SELECT i.id FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = $1")
-        .bind(request)
-        .fetch_one(&app.services.pool)
-        .await
-        .unwrap()
-}
-
-/// What Acme's staff finds in a parcel, whose announced weight is 2 kg.
-fn found_in(market: &Market, site_id: Uuid, weight_g: i32) -> ParcelCheck {
-    ParcelCheck {
-        site_id,
-        contents: Contents {
-            goods_type_id: market.offer.goods_type_id,
-            package_size_id: market.offer.package_size_id,
-            weight_g,
-        },
-    }
-}
-
-async fn check(app: &TestApp, market: &Market, site: Uuid, request: Uuid, weight_g: i32) -> Response {
-    let item = item(app, request).await;
-    post(app, &abs_parcel_check(market.acme.id, item), &market.acme.owner, &found_in(market, site, weight_g)).await
-}
-
 async fn order(app: &TestApp, market: &Market, request: Uuid) -> Order {
     let orders: Vec<Order> = json(app.get(&abs_orders(market.shopper.id), Some(&market.shopper.owner)).await).await;
     orders.into_iter().find(|order| order.request_id == request).unwrap()
-}
-
-async fn history(app: &TestApp, market: &Market, request: Uuid) -> RequestHistory {
-    json(app.get(&abs_request(request), Some(&market.customer)).await).await
-}
-
-async fn balance(app: &TestApp, request: Uuid, account: LedgerAccount) -> Decimal {
-    sqlx::query_scalar("SELECT coalesce(sum(euros), 0) FROM ledger_entries WHERE request_id = $1 AND account = $2")
-        .bind(request)
-        .bind(account)
-        .fetch_one(&app.services.pool)
-        .await
-        .unwrap()
 }
 
 /// Sends everything that is due for a request.
@@ -142,7 +103,7 @@ async fn the_check_releases_the_balance() {
     assert!(!text(app.get(&abs_request(verified), Some(&market.customer)).await).await.contains("left shoes"));
     let untracked = ordered(&app, &market).await;
     let counts: Vec<FlagCount> = json(app.get(ABS_REQUEST_FLAGS, Some(admin)).await).await;
-    assert!(counts.iter().all(|flag| flag.count == 1), "{counts:?}");
+    assert_eq!(counts.iter().map(|flag| flag.count).collect::<Vec<_>>(), [1, 1, 0, 0], "{counts:?}");
     for (flag, expected) in [(RequestFlag::Problem, verified), (RequestFlag::Untracked, untracked)] {
         let flagged: Vec<AdminRequest> = json(app.get(&abs_admin_requests(None, Some(flag), 0), Some(admin)).await).await;
         assert_eq!(flagged.iter().map(|request| (request.id, request.flag)).collect::<Vec<_>>(), [(expected, Some(flag))]);
@@ -356,23 +317,58 @@ async fn money_for_a_difference_that_ended_goes_back() {
     assert_status(&post(&app, &abs_payout_sent(advance.id), admin, &body).await, StatusCode::NO_CONTENT);
     assert_eq!(order(&app, &market, corrected).await.balance, due(dec!(13.60)));
 
+    // Lost while the customer says they paid the extra: nothing is due, and their money goes back.
+    let report = async |request: Uuid, kind: ProblemKind| {
+        let problem = NewProblem {
+            kind,
+            note: NOTE.into(),
+            site_id: Some(depot),
+        };
+        let response = post(&app, &abs_parcel_problem(market.acme.id, item(&app, request).await), &market.acme.owner, &problem).await;
+        assert_status(&response, StatusCode::NO_CONTENT);
+    };
+    let (lost, payment) = owing().await;
+    assert_status(&declare(&app, &market, lost, payment).await, StatusCode::NO_CONTENT);
+    report(lost, ProblemKind::Lost).await;
+    assert_eq!(difference(lost).await.unwrap().difference.status, DifferenceStatus::Cancelled);
+    assert_status(&post(&app, &abs_payment_receipt(payment), admin, &found(dec!(6560))).await, StatusCode::NO_CONTENT);
+
+    // Damaged after they paid it. If it is fine after all, they owe it again.
+    let (damaged, payment) = owing().await;
+    assert_status(&post(&app, &abs_payment_receipt(payment), admin, &found(dec!(6560))).await, StatusCode::NO_CONTENT);
+    assert_eq!(balance(&app, damaged, LedgerAccount::Carrier).await, dec!(-27.60));
+    for _ in 0..2 {
+        report(damaged, ProblemKind::Damaged).await;
+    }
+    assert_eq!(difference(damaged).await, None);
+    assert_eq!(balance(&app, damaged, LedgerAccount::Carrier).await, dec!(-18.40));
+    assert_eq!(balance(&app, damaged, LedgerAccount::Customer).await, dec!(-10));
+    assert_status(&check(&app, &market, depot, damaged, 3000).await, StatusCode::NO_CONTENT);
+    let again: PaymentStarted = json(post(&app, &abs_difference_payments(damaged), customer, &StartDifference { locale }).await).await;
+    assert_status(&post(&app, &abs_payment_receipt(again.payment_id), admin, &found(dec!(6560))).await, StatusCode::NO_CONTENT);
+    assert_eq!(difference(damaged).await.unwrap().difference.status, DifferenceStatus::Paid);
+
     // A suspended customer's unfinished payment ends, and its money goes back.
     let (request, payment) = owing().await;
+    let waive = async || post(&app, &abs_request_waiver(request), admin, &()).await;
+    assert_error(waive().await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
     assert_status(&declare(&app, &market, request, payment).await, StatusCode::NO_CONTENT);
     let ada: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE email = 'ada@example.com'").fetch_one(&app.services.pool).await.unwrap();
     assert_status(&put(&app, &abs_suspension(ada), admin, &Suspension { suspended: true }).await, StatusCode::NO_CONTENT);
     assert_status(&post(&app, &abs_payment_receipt(payment), admin, &found(dec!(6560))).await, StatusCode::NO_CONTENT);
     let refunds: Vec<Payout> = json(app.get(&abs_payouts(PayoutStatus::Due), Some(admin)).await).await;
     let refunds = refunds.iter().filter(|payout| payout.kind == PayoutKind::Refund).map(|payout| payout.request_id);
-    assert_eq!(refunds.collect::<std::collections::HashSet<_>>(), [corrected, request].into());
-}
+    assert_eq!(refunds.collect::<std::collections::HashSet<_>>(), [corrected, lost, damaged, request].into());
 
-/// Joins a carrier, and returns their cookie.
-async fn member(app: &TestApp, carrier: &Carrier, email: &str, role: OrganisationRole, sites: SiteScope) -> String {
-    let mut invitation = invite_as(email, &[role]);
-    invitation.access = Access { roles: vec![role], sites };
-    assert_status(&post(app, &abs_invitations(carrier.id), &carrier.owner, &invitation).await, StatusCode::ACCEPTED);
-    let cookie = user(app, email).await;
-    accept_only_invitation(app, &cookie).await;
-    cookie
+    // They can't pay any more: an admin sees it, and decides that we do.
+    let flagged = async || {
+        let list: Vec<AdminRequest> = json(app.get(&abs_admin_requests(None, Some(RequestFlag::SuspendedCustomer), 0), Some(admin)).await).await;
+        list.into_iter().map(|request| request.id).collect::<Vec<_>>()
+    };
+    assert_eq!(flagged().await, [request]);
+    assert_status(&waive().await, StatusCode::NO_CONTENT);
+    assert_error(waive().await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
+    assert!(flagged().await.is_empty());
+    assert_eq!(balance(&app, request, LedgerAccount::Carrier).await, dec!(-27.60));
+    assert_eq!(balance(&app, request, LedgerAccount::Commission).await, dec!(1.20));
 }

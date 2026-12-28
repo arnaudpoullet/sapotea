@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shippings SET failed_attempts = 0, held_at = NULL WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a994cec2b201b017f1d8b97278e36ed8f7e596043f6ec6e9f56b2e3bad5afe99"
+}

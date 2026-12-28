@@ -28,7 +28,8 @@
                 "paid",
                 "confirmed",
                 "ordered",
-                "refunded"
+                "refunded",
+                "closed"
               ]
             }
           }

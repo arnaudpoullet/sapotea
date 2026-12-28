@@ -17,6 +17,14 @@ pub enum Permission {
     ParcelsView,
     /// Receiving parcels, checking them, and reporting problems.
     ParcelsCheck,
+    /// Expeditions, labels, and who delivers what.
+    TransportManage,
+    /// Handing parcels over at a pickup point.
+    PickupsHandle,
+    /// Delivering to homes.
+    DeliveriesMake,
+    /// What we owe the carrier.
+    StatementsView,
     /// Finding requests, and making or withdrawing offers.
     OffersManage,
 }
@@ -35,10 +43,14 @@ impl OrganisationRole {
         use Permission::*;
         match (kind, self) {
             (OrganisationKind::Carrier, Self::Owner) => permission != OffersManage,
-            (OrganisationKind::Carrier, Self::Operations) => matches!(permission, TeamView | SitesView | ZonesView | ZonesManage | ParcelsView | ParcelsCheck),
-            (OrganisationKind::Carrier, Self::Finance) => matches!(permission, TeamView | SitesView | ZonesView | RatesView | ParcelsView),
+            (OrganisationKind::Carrier, Self::Operations) => matches!(
+                permission,
+                TeamView | SitesView | ZonesView | ZonesManage | ParcelsView | ParcelsCheck | TransportManage | PickupsHandle | DeliveriesMake
+            ),
+            (OrganisationKind::Carrier, Self::Finance) => matches!(permission, TeamView | SitesView | ZonesView | RatesView | ParcelsView | StatementsView),
             (OrganisationKind::Carrier, Self::Support) => matches!(permission, TeamView | SitesView | ZonesView | ParcelsView),
-            (OrganisationKind::Carrier, Self::PickupPoint | Self::Courier) => matches!(permission, SitesView),
+            (OrganisationKind::Carrier, Self::PickupPoint) => matches!(permission, SitesView | PickupsHandle),
+            (OrganisationKind::Carrier, Self::Courier) => matches!(permission, SitesView | DeliveriesMake),
             (OrganisationKind::Shopper, Self::Owner) => matches!(permission, TeamView | TeamManage | OffersManage),
             (OrganisationKind::Shopper, Self::Associate) => matches!(permission, TeamView | OffersManage),
             _ => false,
@@ -98,15 +110,34 @@ mod tests {
 
     #[test]
     fn roles_grant_only_their_permissions() {
-        let all = [TeamView, TeamManage, SitesView, SitesManage, ZonesView, ZonesManage, RatesView, ParcelsView, ParcelsCheck, OffersManage];
+        let all = [
+            TeamView,
+            TeamManage,
+            SitesView,
+            SitesManage,
+            ZonesView,
+            ZonesManage,
+            RatesView,
+            ParcelsView,
+            ParcelsCheck,
+            TransportManage,
+            PickupsHandle,
+            DeliveriesMake,
+            StatementsView,
+            OffersManage,
+        ];
         for role in OrganisationRole::iter() {
             let granted = |kind| all.into_iter().filter(|permission| role.allows(kind, *permission)).collect::<Vec<_>>();
             let (carrier, shopper) = match role {
-                OrganisationRole::Owner => (all[..9].to_vec(), vec![TeamView, TeamManage, OffersManage]),
-                OrganisationRole::Operations => (vec![TeamView, SitesView, ZonesView, ZonesManage, ParcelsView, ParcelsCheck], vec![]),
-                OrganisationRole::Finance => (vec![TeamView, SitesView, ZonesView, RatesView, ParcelsView], vec![]),
+                OrganisationRole::Owner => (all[..13].to_vec(), vec![TeamView, TeamManage, OffersManage]),
+                OrganisationRole::Operations => (
+                    vec![TeamView, SitesView, ZonesView, ZonesManage, ParcelsView, ParcelsCheck, TransportManage, PickupsHandle, DeliveriesMake],
+                    vec![],
+                ),
+                OrganisationRole::Finance => (vec![TeamView, SitesView, ZonesView, RatesView, ParcelsView, StatementsView], vec![]),
                 OrganisationRole::Support => (vec![TeamView, SitesView, ZonesView, ParcelsView], vec![]),
-                OrganisationRole::PickupPoint | OrganisationRole::Courier => (vec![SitesView], vec![]),
+                OrganisationRole::PickupPoint => (vec![SitesView, PickupsHandle], vec![]),
+                OrganisationRole::Courier => (vec![SitesView, DeliveriesMake], vec![]),
                 OrganisationRole::Associate => (vec![], vec![TeamView, OffersManage]),
             };
             assert_eq!((granted(OrganisationKind::Carrier), granted(OrganisationKind::Shopper)), (carrier, shopper), "{role:?}");

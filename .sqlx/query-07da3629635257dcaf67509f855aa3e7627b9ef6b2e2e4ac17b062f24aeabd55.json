@@ -1,0 +1,147 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id, e.mode AS \"mode: TransportMode\", e.origin, e.destination, e.reference, e.status AS \"status: ExpeditionStatus\",\n                  extract(epoch FROM e.departs_at)::bigint AS \"departs_at!\", extract(epoch FROM e.arrives_at)::bigint AS \"arrives_at!\",\n                  extract(epoch FROM e.departed_at)::bigint AS departed_at, extract(epoch FROM e.arrived_at)::bigint AS arrived_at,\n                  (SELECT count(*) FROM shippings s WHERE s.expedition_id = e.id) AS \"parcels!\"\n           FROM expeditions e WHERE e.organisation_id = $1 AND ($2::uuid IS NULL OR e.id = $2)\n           ORDER BY e.status, e.departs_at DESC, e.id LIMIT $3 OFFSET $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mode: TransportMode",
+        "type_info": {
+          "Custom": {
+            "name": "transport_mode",
+            "kind": {
+              "Enum": [
+                "air",
+                "sea"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "destination",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "destination"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "status: ExpeditionStatus",
+        "type_info": {
+          "Custom": {
+            "name": "expedition_status",
+            "kind": {
+              "Enum": [
+                "planned",
+                "departed",
+                "arrived"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "expeditions",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "departs_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "arrives_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "departed_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "arrived_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "parcels!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "07da3629635257dcaf67509f855aa3e7627b9ef6b2e2e4ac17b062f24aeabd55"
+}

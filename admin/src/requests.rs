@@ -2,13 +2,14 @@ use crate::parcels::ParcelSection;
 use crate::session::error_text;
 use common::client;
 use common::format::{duration, money};
-use common::model::enums::{DeliveryMode, OfferStatus, ParcelStatus, PayoutStatus, RequestStatus, TransportMode};
+use common::model::enums::{DeliveryMode, DifferenceStatus, OfferStatus, ParcelStatus, PayoutStatus, RequestStatus, TransportMode};
 use common::model::error::ErrorCode;
 use common::model::money::parse;
 use common::model::order::{AdminOrder, ItemPrice};
 use common::model::places::EURO;
-use common::model::request::{AdminOffer, AdminRequest, AdminRequestDetail, Destination, FlagCount, RequestFlag};
-use common::routes::{ABS_REQUEST_FLAGS, ADMIN_MOUNT, abs_admin_request, abs_admin_requests, abs_order_price};
+use common::model::request::{Address, AdminOffer, AdminRequest, AdminRequestDetail, Destination, FlagCount, RequestFlag};
+use common::model::shopper::Suspension;
+use common::routes::{ABS_REQUEST_FLAGS, ADMIN_MOUNT, abs_admin_request, abs_admin_requests, abs_order_price, abs_request_waiver, abs_suspension};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -30,6 +31,7 @@ fn status_name(status: RequestStatus) -> &'static str {
         RequestStatus::Confirmed => "available, not bought yet",
         RequestStatus::Ordered => "ordered",
         RequestStatus::Refunded => "refunded",
+        RequestStatus::Closed => "delivered",
     }
 }
 
@@ -37,6 +39,8 @@ fn flag_name(flag: RequestFlag) -> &'static str {
     match flag {
         RequestFlag::Problem => "Open problem",
         RequestFlag::Untracked => "Ordered without tracking",
+        RequestFlag::DeliveryBlocked => "Delivery blocked",
+        RequestFlag::SuspendedCustomer => "Suspended customer owes money",
     }
 }
 
@@ -137,6 +141,32 @@ pub fn RequestPage() -> impl IntoView {
     }
 }
 
+/// Nobody can pay for the heavier parcel, so it waits until an admin decides.
+#[component]
+fn SuspendedDebt(request_id: Uuid, customer_id: Uuid, action: Action, load: Callback<Uuid>) -> impl IntoView {
+    let done = move |()| load.run(request_id);
+    let waive = move |_| {
+        if window()
+            .confirm_with_message("Sapotea pays the carrier for the extra weight, and the customer owes nothing. Continue?")
+            .unwrap_or(false)
+        {
+            action.run(async move { client::post_empty(&abs_request_waiver(request_id), &()).await }, done);
+        }
+    };
+    let restore = move |_| {
+        if window().confirm_with_message("This person will be able to log in again, and to pay. Continue?").unwrap_or(false) {
+            action.run(async move { client::put_empty(&abs_suspension(customer_id), &Suspension { suspended: false }).await }, done);
+        }
+    };
+    view! {
+        <section class="my-4 flex max-w-3xl flex-wrap gap-4 rounded border border-ink/30 p-4">
+            <p class="w-full">"The parcel is heavier than announced. This customer is suspended, so they can't pay the extra, and the parcel waits."</p>
+            <button class=BUTTON disabled=move || action.pending.get() on:click=waive>"Pay it from our commission"</button>
+            <button class="underline" disabled=move || action.pending.get() on:click=restore>"Restore this account"</button>
+        </section>
+    }
+}
+
 #[component]
 fn Detail(detail: AdminRequestDetail, action: Action, load: Callback<Uuid>) -> impl IntoView {
     let AdminRequestDetail {
@@ -144,17 +174,26 @@ fn Detail(detail: AdminRequestDetail, action: Action, load: Callback<Uuid>) -> i
         customer,
         customer_email,
         customer_phone,
+        customer_id,
+        customer_suspended,
         events,
         offers,
         accepted_option_id,
         order,
     } = detail;
     let request_id = request.id;
+    let difference = order.as_ref().and_then(|order| order.parcel.as_ref()).and_then(|parcel| parcel.difference.as_ref());
+    let owes = customer_suspended && difference.is_some_and(|difference| difference.status == DifferenceStatus::Due);
     let details = request.details;
     let mode = match details.destination.mode() {
         DeliveryMode::Home => "home delivery",
         DeliveryMode::PickupPoint => "pickup point",
     };
+    let address = match &details.destination {
+        Destination::Home(address) => Some(address.clone()),
+        Destination::PickupPoint(_) => None,
+    };
+    let is_open = request.status == RequestStatus::Ordered;
     let place = match details.destination {
         Destination::Home(address) => {
             let position = address
@@ -175,9 +214,10 @@ fn Detail(detail: AdminRequestDetail, action: Action, load: Callback<Uuid>) -> i
         <h1 class="my-4 text-3xl">{request.reference} " - " {details.product}</h1>
         <p>{status_name(request.status)} " for " {since(request.status_since)}</p>
         <p>{request.store} " - " {details.quantity} " × " <a class=LINK href=details.url target="_blank" rel="noopener noreferrer external">"see the product"</a> " " {details.variant}</p>
-        <p>{customer} " - " {customer_email} " - " {customer_phone.map(|phone| phone.as_str().to_owned())}</p>
+        <p>{customer} " - " {customer_email} " - " {customer_phone.map(|phone| phone.as_str().to_owned())} {customer_suspended.then_some(" - suspended")}</p>
+        {owes.then(|| view! { <SuspendedDebt request_id customer_id action load/> })}
         <p>{request.city} " - " {mode} " - " {place}</p>
-        {order.map(|order| view! { <OrderSection request_id order action load/> })}
+        {order.map(|order| view! { <OrderSection request_id order address is_open action load/> })}
         <h2 class="mt-8 text-xl">"History"</h2>
         <ul>{events.into_iter().map(|event| view! { <li>{status_name(event.status)} " - " {since(event.at)} " ago"</li> }).collect_view()}</ul>
         <h2 class="my-4 text-xl">"Offers"</h2>
@@ -187,7 +227,7 @@ fn Detail(detail: AdminRequestDetail, action: Action, load: Callback<Uuid>) -> i
 
 /// What the shopper did, and the check of the item's price that raises their advance.
 #[component]
-fn OrderSection(request_id: Uuid, order: AdminOrder, action: Action, load: Callback<Uuid>) -> impl IntoView {
+fn OrderSection(request_id: Uuid, order: AdminOrder, address: Option<Address>, is_open: bool, action: Action, load: Callback<Uuid>) -> impl IntoView {
     let price = RwSignal::new(String::new());
     let submit = move |event: SubmitEvent| {
         event.prevent_default();
@@ -215,7 +255,7 @@ fn OrderSection(request_id: Uuid, order: AdminOrder, action: Action, load: Callb
                 <button class=BUTTON disabled=move || action.pending.get()>"Check the price"</button>
             </form>
         })}
-        {order.parcel.map(|parcel| view! { <ParcelSection request_id parcel action load/> })}
+        {order.parcel.map(|parcel| view! { <ParcelSection request_id parcel address is_open action load/> })}
     }
 }
 

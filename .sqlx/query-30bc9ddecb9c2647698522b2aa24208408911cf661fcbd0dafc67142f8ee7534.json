@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shippings s SET expedition_id = NULL FROM transport_orders t WHERE t.id = s.transport_order_id AND t.request_id = $1 AND s.status = 'packing'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "30bc9ddecb9c2647698522b2aa24208408911cf661fcbd0dafc67142f8ee7534"
+}

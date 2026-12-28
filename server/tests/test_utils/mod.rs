@@ -10,16 +10,19 @@ use axum_extra::extract::cookie::Key;
 use common::dal::users::{self, NewUser};
 use common::model::access::{Access, SiteScope};
 use common::model::carrier::{CarrierStatus, DeliveryZone};
-use common::model::enums::{DeliveryMode, Locale, OrganisationRole, RateMethod, RequestStatus, ShopperStatus, SiteKind, TransportMode};
+use common::model::enums::{DeliveryMode, LedgerAccount, Locale, OrganisationRole, RateMethod, RequestStatus, ShopperStatus, SiteKind, TransportMode};
 use common::model::error::{ErrorCode, ErrorResponse};
+use common::model::expedition::ExpeditionDetails;
 use common::model::offer::{NewOffer, ReceivedOffer};
 use common::model::order::{ItemPrice, Purchase};
 use common::model::organisation::{BackofficeMe, CreateOrganisationRequest, InviteMemberRequest, InviteRequest, Team};
+use common::model::parcel::{Contents, ParcelCheck};
 use common::model::payment::{Declaration, PaymentStarted, Receipt, StartPayment, TransferAccount};
 use common::model::phone::Phone;
 use common::model::places::{NewCity, Places};
 use common::model::pricing::{Catalogue, RateCardDetails, RateRule};
 use common::model::request::{Address, Destination, NewRequest, Position, RequestHistory};
+use common::model::shipping::Assignment;
 use common::model::shopper::{Shopper, ShopperApplication, ShopperDecision};
 use common::model::site::SiteDetails;
 use common::model::store::Store;
@@ -719,4 +722,119 @@ pub fn site(kind: SiteKind, name: &str, city_id: Uuid) -> SiteDetails {
         landmarks: "Near the pharmacy".into(),
         phone: Phone::parse("+221771234567"),
     }
+}
+
+pub async fn item(app: &TestApp, request: Uuid) -> Uuid {
+    sqlx::query_scalar("SELECT i.id FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = $1")
+        .bind(request)
+        .fetch_one(&app.services.pool)
+        .await
+        .unwrap()
+}
+
+/// What Acme's staff finds in a parcel, whose announced weight is 2 kg.
+pub fn found_in(market: &Market, site_id: Uuid, weight_g: i32) -> ParcelCheck {
+    ParcelCheck {
+        site_id,
+        contents: Contents {
+            goods_type_id: market.offer.goods_type_id,
+            package_size_id: market.offer.package_size_id,
+            weight_g,
+        },
+    }
+}
+
+pub async fn check(app: &TestApp, market: &Market, site: Uuid, request: Uuid, weight_g: i32) -> Response {
+    let item = item(app, request).await;
+    post(app, &abs_parcel_check(market.acme.id, item), &market.acme.owner, &found_in(market, site, weight_g)).await
+}
+
+pub async fn history(app: &TestApp, market: &Market, request: Uuid) -> RequestHistory {
+    json(app.get(&abs_request(request), Some(&market.customer)).await).await
+}
+
+pub async fn balance(app: &TestApp, request: Uuid, account: LedgerAccount) -> Decimal {
+    sqlx::query_scalar("SELECT coalesce(sum(euros), 0) FROM ledger_entries WHERE request_id = $1 AND account = $2")
+        .bind(request)
+        .bind(account)
+        .fetch_one(&app.services.pool)
+        .await
+        .unwrap()
+}
+
+/// Joins a carrier, and returns their cookie.
+pub async fn member(app: &TestApp, carrier: &Carrier, email: &str, role: OrganisationRole, sites: SiteScope) -> String {
+    let mut invitation = invite_as(email, &[role]);
+    invitation.access = Access { roles: vec![role], sites };
+    assert_status(&post(app, &abs_invitations(carrier.id), &carrier.owner, &invitation).await, StatusCode::ACCEPTED);
+    let cookie = user(app, email).await;
+    accept_only_invitation(app, &cookie).await;
+    cookie
+}
+
+/// A checked parcel, which waits in a warehouse for its expedition.
+pub async fn checked(app: &TestApp, market: &Market, site: Uuid) -> Uuid {
+    let request = ordered(app, market).await;
+    assert_status(&check(app, market, site, request, 2000).await, StatusCode::NO_CONTENT);
+    request
+}
+
+/// Plans an expedition from France to Senegal.
+pub async fn plan(app: &TestApp, carrier: &Carrier, mode: TransportMode) -> Uuid {
+    let details = ExpeditionDetails {
+        mode,
+        origin: "FR".into(),
+        destination: "SN".into(),
+        reference: "AF 718".into(),
+        departs_at: 1_800_000_000,
+        arrives_at: 1_800_100_000,
+    };
+    let planned = post(app, &abs_expeditions(carrier.id), &carrier.owner, &details).await;
+    assert_status(&planned, StatusCode::CREATED);
+    serde_json::from_str(&text(planned).await).unwrap()
+}
+
+pub async fn join(app: &TestApp, carrier: &Carrier, expedition: Uuid, request: Uuid) -> Response {
+    let item = item(app, request).await;
+    put(app, &abs_expedition_parcel(carrier.id, expedition, item), &carrier.owner, &()).await
+}
+
+/// Flies checked parcels to Dakar. Returns their shippings.
+pub async fn fly(app: &TestApp, market: &Market, requests: &[Uuid]) -> Vec<Uuid> {
+    let Market { acme, .. } = market;
+    let expedition = plan(app, acme, TransportMode::Air).await;
+    let mut shippings = Vec::new();
+    for request in requests {
+        assert_status(&join(app, acme, expedition, *request).await, StatusCode::NO_CONTENT);
+        shippings.push(shipping(app, *request).await);
+    }
+    for path in [abs_expedition_departure(acme.id, expedition), abs_expedition_arrival(acme.id, expedition)] {
+        assert_status(&post(app, &path, &acme.owner, &()).await, StatusCode::NO_CONTENT);
+    }
+    shippings
+}
+
+pub async fn shipping(app: &TestApp, request: Uuid) -> Uuid {
+    sqlx::query_scalar("SELECT s.id FROM shippings s JOIN transport_orders t ON t.id = s.transport_order_id WHERE t.request_id = $1")
+        .bind(request)
+        .fetch_one(&app.services.pool)
+        .await
+        .unwrap()
+}
+
+/// The code that the customer reads on their page.
+pub async fn code(app: &TestApp, market: &Market, request: Uuid) -> Option<String> {
+    history(app, market, request).await.parcel.unwrap().shipping.unwrap().code
+}
+
+/// A code of the same length that is not this one.
+pub fn another(code: &str) -> String {
+    code.chars().map(|digit| if digit == '9' { '0' } else { char::from(digit as u8 + 1) }).collect()
+}
+
+/// Gives it to a courier, who leaves with it.
+pub async fn leave_with(app: &TestApp, carrier: &Carrier, shipping: Uuid, courier_id: Uuid, courier: &str) {
+    let given = put(app, &abs_shipping_courier(carrier.id, shipping), &carrier.owner, &Assignment { courier_id }).await;
+    assert_status(&given, StatusCode::NO_CONTENT);
+    assert_status(&post(app, &abs_shipping_start(carrier.id, shipping), courier, &()).await, StatusCode::NO_CONTENT);
 }

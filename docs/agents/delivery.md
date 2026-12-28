@@ -7,7 +7,7 @@ Never run `terraform apply`, write a secret, or deploy unless the user asks for 
 - `ci.yml` lints, and tests with a Postgres 16 service. Keep it in step with [Testing](testing.md). Release builds belong to the deployment, after merging.
 - Every check runs on every PR. Don't skip any by path: a skipped check can hide a failure.
 - The lint job compiles queries from `.sqlx/`, and the test job against a migrated database. Together they catch a missing or stale query cache.
-- It also runs on `main`, so that PRs inherit a warm cache.
+- It also runs on `staging` and `production`, so that PRs inherit a warm cache.
 
 ## Dependencies
 
@@ -16,9 +16,17 @@ Never run `terraform apply`, write a secret, or deploy unless the user asks for 
 
 ## Deployment
 
-A push to `main` runs `deploy.yml`, which does nothing until the variable `GCP_PROJECT_ID` is set:
+| Branch | Deploys to | Receives |
+|---|---|---|
+| `staging`, the default | The [test environment](#staging) | Every change, by PR |
+| `production` | The real one | Commits picked from `staging` with `git cherry-pick -x`, by PR so that CI checks the combination |
 
-1. **Infrastructure** (Terraform stage 1) and, in parallel, the builds: the server (static, musl) and the three front-ends.
+- Pick the commits of a feature together, in their order. Pick a migration after every earlier one: sqlx would run a skipped one later, on a schema it was not tested on.
+- Never commit to `production` first: `staging` would miss it.
+
+A push to either runs `deploy.yml`, which does nothing until the variable `GCP_PROJECT_ID` is set:
+
+1. **Infrastructure** (Terraform's two stages 1) and, in parallel, the builds: the server (static, musl) and the three front-ends.
 2. **Deploy.** Push the image, tagged with the commit SHA, to Artifact Registry. Migrate the database with `server migrate`. Apply Terraform stage 2, which rolls Cloud Run to the new image.
 
 Migrations run while the previous version still serves, so it must keep working on the new schema. Remove a column only in a later deployment than the code that used it.
@@ -38,11 +46,14 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 | Stage | Applied | Contains |
 |---|---|---|
 | `bootstrap/` | Once, by a person | Versioned state bucket |
-| `stage1-infra/` | Each deploy | APIs, registry, secret containers, service accounts and their rights, WIF, assets bucket |
-| `stage2-run/` | Each deploy | Cloud Run service, Cloud Scheduler jobs, domain mapping, error alerts |
+| `stage1-infra/` | Each deploy of `staging` | What both environments share: APIs, registry, the deploy account, WIF |
+| `stage1-environment/` | Each deploy, for its environment | Secret containers, service accounts and their rights, assets bucket |
+| `stage2-run/` | Each deploy, for its environment | Cloud Run service, Cloud Scheduler jobs, domain mapping, error alerts |
 
+- Both environments live in one Google Cloud project. Every resource of an environment starts with `sapotea-staging` or `sapotea-production`, and each has its own Terraform state, `<stage>/<environment>`.
+- The running servers are separate: each reads only its own secrets and bucket. The deploy account is shared and can change both, so protect the two branches equally.
 - Authenticate GitHub to GCP with Workload Identity Federation, restricted to this repository. There are no service-account keys. Stage 1 creates that federation, so a person runs its first apply locally.
-- Only `main` may deploy: the federation refuses every other branch.
+- Only `staging` and `production` may deploy: the federation refuses every other branch.
 - Cloud Run speaks HTTP/2 to the server (`h2c`), which needs axum's `http2` feature.
 - List a social provider in `social_providers` only once its secrets have values, or Cloud Run refuses to start. The same goes for `whatsapp_enabled`.
 - Terraform creates secret containers. A person adds the values.
@@ -57,22 +68,28 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 A person does this once, in order:
 
 1. Apply `bootstrap/`.
-2. Apply `stage1-infra/`, after `terraform init -backend-config="bucket=<state bucket>"`. Commit the lock files.
-3. Add a value to each secret that is used, named `sapotea-<lowercase variable>`.
-4. In Google Search Console, add the deploy service account as an owner of the domain.
-5. Set the GitHub variables below, then push to `main`.
-6. Create the DNS records that stage 2 outputs.
+2. Apply `stage1-infra/`, after `terraform init -backend-config="bucket=<state bucket>"`.
+3. Apply `stage1-environment/` for each environment, with `-var environment=<environment>`, after `terraform init -reconfigure -backend-config="bucket=<state bucket>" -backend-config="prefix=stage1-environment/<environment>"`. Commit the lock files.
+4. Create a database for each environment, and add a value to each secret that is used, named `sapotea-<environment>-<lowercase variable>`.
+5. In Google Search Console, add the deploy service account as an owner of the domain.
+6. Set the GitHub variables below, then push to `staging`, and later to `production`.
+7. Create the DNS records that stage 2 outputs, for each environment.
+
+| GitHub variable, for both environments | Value |
+|---|---|
+| `GCP_PROJECT_ID`, `TF_STATE_BUCKET` | As given to Terraform |
+| `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA` | The outputs `wif_provider` and `deploy_service_account` of `stage1-infra/` |
+| `ALERT_EMAIL` | Who is told when something fails |
+
+Set the others twice, starting with `STAGING_` and `PRODUCTION_`, such as `STAGING_DOMAIN`:
 
 | GitHub variable | Value |
 |---|---|
-| `GCP_PROJECT_ID`, `TF_STATE_BUCKET` | As given to Terraform |
-| `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA` | Stage 1's outputs `wif_provider` and `deploy_service_account` |
-| `DOMAIN`, `EMAIL_FROM`, `ALERT_EMAIL` | Stage 2's variables |
-| `SOCIAL_PROVIDERS` | Optional, such as `["google"]` |
-| `WHATSAPP_ENABLED` | Optional, `true` once the WhatsApp secrets have values |
-| `ENVIRONMENT` | Optional: `staging` for a [test environment](#staging), `production` by default |
-| `TRACKINGMORE_ENABLED` | Optional, `true` once the TrackingMore secrets have values |
-| `PAYMENT_ORANGE_MONEY_NUMBER`, `PAYMENT_WAVE_NUMBER` | The numbers that customers pay to. At least one, or nobody can pay |
+| `…_DOMAIN`, `…_EMAIL_FROM` | Stage 2's variables |
+| `…_SOCIAL_PROVIDERS` | Optional, such as `["google"]` |
+| `…_WHATSAPP_ENABLED` | Optional, `true` once the WhatsApp secrets have values |
+| `…_TRACKINGMORE_ENABLED` | Optional, `true` once the TrackingMore secrets have values |
+| `…_PAYMENT_ORANGE_MONEY_NUMBER`, `…_PAYMENT_WAVE_NUMBER` | The numbers that customers pay to. At least one, or nobody can pay |
 
 ## Staging
 
@@ -84,7 +101,7 @@ With `ENV=staging`, as with `ENV=local`, the server knows that its data is fake 
 - These areas have a dashed fuchsia border, which nothing else may use. The border is `TEST_AREA` in `ui/src/style.rs`, and `admin/src/testing.rs` holds what acts. The server answers 404 to their calls in production.
 - Emails and WhatsApp messages are real if they are configured.
 
-Staging needs its own Google Cloud project, database and secrets. The workflow only deploys one environment, chosen by the GitHub variables: a second one is not set up. Never set `ENV=staging` where real people buy: an admin could accept an offer without any money, and anyone can call the webhooks of the fake providers.
+Staging needs its own database and secrets, never production's. Never set `ENV=staging` where real people buy: an admin could accept an offer without any money, and anyone can call the webhooks of the fake providers.
 
 ## Environment variables
 

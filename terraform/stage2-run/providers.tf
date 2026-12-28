@@ -7,9 +7,8 @@ terraform {
     }
   }
 
-  backend "gcs" {
-    prefix = "stage2-run"
-  }
+  # The bucket and the prefix come from the command: each environment has its own state.
+  backend "gcs" {}
 }
 
 provider "google" {

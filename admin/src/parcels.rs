@@ -2,12 +2,14 @@
 
 use crate::requests::since;
 use crate::session::error_text;
+use crate::shippings::{ProblemDecision, ShippingSection};
 use crate::testing::TestTrackingArea;
 use common::client;
 use common::format::money;
 use common::model::enums::{DifferenceStatus, InboundStatus, ParcelStatus, ProblemKind};
 use common::model::error::ErrorCode;
 use common::model::parcel::{AdminParcel, Inbound, Loss, is_valid_note};
+use common::model::request::Address;
 use common::model::tracking::{MAX_CARRIER_LENGTH, TrackingOverride};
 use common::routes::{ABS_TRACKING_CARRIERS, abs_request_loss, abs_request_tracking};
 use leptos::ev::SubmitEvent;
@@ -36,9 +38,10 @@ fn problem_name(kind: ProblemKind) -> &'static str {
 }
 
 #[component]
-pub fn ParcelSection(request_id: Uuid, parcel: AdminParcel, action: Action, load: Callback<Uuid>) -> impl IntoView {
+pub fn ParcelSection(request_id: Uuid, parcel: AdminParcel, address: Option<Address>, is_open: bool, action: Action, load: Callback<Uuid>) -> impl IntoView {
     let is_received = parcel.status == ParcelStatus::Received;
     let can_pretend = parcel.is_pretend && !is_received;
+    let must_decide = is_open && is_received && parcel.problems.iter().any(|past| past.closed_at.is_none());
     let problems = parcel.problems.into_iter().map(|past| {
         let opened_at = past.problem.opened_at;
         let end = past.closed_at.map_or_else(|| "open".to_owned(), |at| format!("solved {} ago", since(at)));
@@ -52,7 +55,7 @@ pub fn ParcelSection(request_id: Uuid, parcel: AdminParcel, action: Action, load
         let status = match difference.status {
             DifferenceStatus::Due => "to be paid by the customer",
             DifferenceStatus::Paid => "paid by the customer",
-            DifferenceStatus::Absorbed => "too little to ask for, paid from our commission",
+            DifferenceStatus::Absorbed => "paid from our commission",
             DifferenceStatus::Cancelled => "cancelled",
         };
         view! { <p>"Heavier parcel: " {money(difference.amount, &difference.currency)} ", " {status}</p> }
@@ -62,10 +65,12 @@ pub fn ParcelSection(request_id: Uuid, parcel: AdminParcel, action: Action, load
         <p>{status_name(parcel.status)} {parcel.weight_g.map(|grams| format!(", {grams} g"))}</p>
         {difference}
         <ul>{problems.collect_view()}</ul>
+        {must_decide.then(|| view! { <ProblemDecision request_id action load/> })}
         <ul>{events.collect_view()}</ul>
         {can_pretend.then(|| view! { <TestTrackingArea request_id done=Callback::new(move |()| load.run(request_id))/> })}
         <TrackingSection request_id inbound=parcel.inbound can_change=!is_received action load/>
-        <LossForm request_id action load/>
+        {is_open.then(|| view! { <LossForm request_id action load/> })}
+        {parcel.shipping.map(|shipping| view! { <ShippingSection request_id shipping address is_open action load/> })}
     }
 }
 

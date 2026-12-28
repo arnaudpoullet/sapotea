@@ -1,4 +1,5 @@
 use crate::auth::middleware::require_user;
+use crate::delivery_code::code;
 use crate::error::{ApiError, Ids, JsonBody, Params};
 use crate::handlers::{offers, orders, tracking};
 use crate::notifications::{self, Notification};
@@ -10,7 +11,7 @@ use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use common::dal::offers::Due;
-use common::dal::{self, carriers, differences, parcels, payments, requests, stores};
+use common::dal::{self, carriers, differences, parcels, payments, requests, shippings, stores};
 use common::model::auth::AuthUser;
 use common::model::enums::RequestStatus;
 use common::model::error::ErrorCode;
@@ -134,9 +135,15 @@ async fn find(Extension(services): Extension<Services>, Extension(user): Extensi
     let payment = payments::of_request(&services.pool, request_id)
         .await
         .map_err(|error| fail!("requests.find.payment", error, %request_id))?;
-    let parcel = parcels::of_customer(&services.pool, request_id)
+    let mut parcel = parcels::of_customer(&services.pool, request_id)
         .await
         .map_err(|error| fail!("requests.find.parcel", error, %request_id))?;
+    if let Some(shipping) = parcel.as_mut().and_then(|parcel| parcel.shipping.as_mut()) {
+        let seed = shippings::code_of_customer(&services.pool, request_id)
+            .await
+            .map_err(|error| fail!("requests.find.code", error, %request_id))?;
+        shipping.code = seed.map(|seed| code(&services.token_secret, seed));
+    }
     let mut connection = services.pool.acquire().await.map_err(|error| fail!("requests.find.connect", error))?;
     let difference = differences::of_customer(&mut connection, request_id)
         .await

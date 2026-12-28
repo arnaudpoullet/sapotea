@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO shippings (id, transport_order_id, expedition_id, code_digits) SELECT $1, i.transport_order_id, $3, s.delivery_code_digits FROM items i, settings s WHERE i.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd4520737b870cb86d7491d94fcaa70fea462926e25be4baa2e7e49a382a5ffa"
+}

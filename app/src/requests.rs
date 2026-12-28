@@ -6,7 +6,7 @@ use crate::paths::{Page, QUERY_FROM};
 use common::client;
 use common::format::{duration, money};
 use common::model::auth::AuthUser;
-use common::model::enums::{DeliveryMode, DifferenceStatus, InboundStatus, ParcelStatus, PaymentStatus, RequestStatus, TransportMode};
+use common::model::enums::{DeliveryMode, DifferenceStatus, InboundStatus, ParcelStatus, PaymentStatus, RequestStatus, ShippingStatus, TransportMode};
 use common::model::error::ErrorCode;
 use common::model::offer::{OfferOption, ReceivedOffer};
 use common::model::parcel::{CustomerParcel, OwnDifference};
@@ -51,6 +51,7 @@ fn status_name(locale: Locale, status: RequestStatus) -> &'static str {
         RequestStatus::Confirmed => td_string!(locale, requests.confirmed),
         RequestStatus::Ordered => td_string!(locale, requests.ordered),
         RequestStatus::Refunded => td_string!(locale, requests.refunded),
+        RequestStatus::Closed => td_string!(locale, requests.closed),
     }
 }
 
@@ -479,7 +480,7 @@ fn RequestDetail(id: Uuid, phone: String) -> impl IntoView {
                     };
                     choose.into_any()
                 }
-                RequestStatus::Paid | RequestStatus::Confirmed | RequestStatus::Ordered => view! {
+                RequestStatus::Paid | RequestStatus::Confirmed | RequestStatus::Ordered | RequestStatus::Closed => view! {
                     <Progress parcel/>
                     {difference.map(|owed| view! { <ExtraCost owed reference=request.reference.clone() started payer_phone state pay=pay_difference declare/> })}
                     <Chosen offers/>
@@ -583,7 +584,7 @@ fn payment_text(locale: Locale, status: RequestStatus, payment: Option<&OwnPayme
         (PaymentStatus::Cancelled, _) => Some(td_string!(locale, requests.lost)),
         (PaymentStatus::Accepted, RequestStatus::Refunded) | (PaymentStatus::Refunded, _) => Some(refund),
         // The parcel says more.
-        (PaymentStatus::Accepted, RequestStatus::Ordered) => None,
+        (PaymentStatus::Accepted, RequestStatus::Ordered | RequestStatus::Closed) => None,
         (PaymentStatus::Accepted, _) => Some(td_string!(locale, requests.pay_hint)),
     }
 }
@@ -592,7 +593,12 @@ fn payment_text(locale: Locale, status: RequestStatus, payment: Option<&OwnPayme
 #[component]
 fn Progress(parcel: Option<CustomerParcel>) -> impl IntoView {
     let locale = expect_context::<Locale>();
-    let current = usize::from(parcel.as_ref().is_some_and(|parcel| parcel.status == ParcelStatus::Received));
+    let shipping = parcel.as_ref().and_then(|parcel| parcel.shipping.clone());
+    let current = match &shipping {
+        Some(shipping) if shipping.status == ShippingStatus::Delivered => 3,
+        Some(shipping) if shipping.status >= ShippingStatus::Arrived => 2,
+        _ => usize::from(parcel.as_ref().is_some_and(|parcel| parcel.status == ParcelStatus::Received)),
+    };
     let steps = [td_string!(locale, requests.preparation), td_string!(locale, requests.transport), td_string!(locale, requests.delivery)];
     let step = |(index, name): (usize, &'static str)| {
         let (bar, text) = match index.cmp(&current) {
@@ -608,7 +614,15 @@ fn Progress(parcel: Option<CustomerParcel>) -> impl IntoView {
         }
     };
     let details = parcel.map(|parcel| {
-        let text = match (parcel.status, parcel.inbound) {
+        let moved = parcel.shipping.as_ref().and_then(|shipping| match shipping.status {
+            ShippingStatus::Packing => None,
+            ShippingStatus::Shipped => Some(td_string!(locale, requests.shipped)),
+            ShippingStatus::Arrived => Some(td_string!(locale, requests.arrived)),
+            ShippingStatus::Delivering => Some(td_string!(locale, requests.delivering)),
+            ShippingStatus::Ready => Some(td_string!(locale, requests.ready)),
+            ShippingStatus::Delivered => Some(td_string!(locale, requests.delivered)),
+        });
+        let received = match (parcel.status, parcel.inbound) {
             (ParcelStatus::Created, _) => td_string!(locale, requests.parcel_created),
             (ParcelStatus::AwaitingReception, Some(InboundStatus::Moving)) => td_string!(locale, requests.parcel_moving),
             (ParcelStatus::AwaitingReception, _) => td_string!(locale, requests.parcel_sent),
@@ -616,7 +630,8 @@ fn Progress(parcel: Option<CustomerParcel>) -> impl IntoView {
             (ParcelStatus::Received, _) => td_string!(locale, requests.parcel_received),
         };
         view! {
-            <p role="status">{text}</p>
+            <p role="status">{moved.unwrap_or(received)}</p>
+            {parcel.shipping.and_then(|shipping| shipping.code).map(|code| view! { <Code code/> })}
             {parcel.has_problem.then(|| view! { <p role="status">{td_string!(locale, requests.parcel_problem)}</p> })}
             {parcel.tracking_url.map(|url| view! { <a class=format!("{LINK} self-start") href=url target="_blank" rel="noopener noreferrer external">{td_string!(locale, requests.track)}</a> })}
         }
@@ -624,6 +639,19 @@ fn Progress(parcel: Option<CustomerParcel>) -> impl IntoView {
     view! {
         <ol class="flex gap-2">{steps.into_iter().enumerate().map(step).collect_view()}</ol>
         {details}
+    }
+}
+
+/// What the customer gives against their parcel. Large, to be read out at the door.
+#[component]
+fn Code(code: String) -> impl IntoView {
+    let locale = expect_context::<Locale>();
+    view! {
+        <section class=CARD>
+            <h2>{td_string!(locale, requests.code)}</h2>
+            <strong class="font-mono text-4xl tracking-widest">{code}</strong>
+            <p>{td_string!(locale, requests.code_hint)}</p>
+        </section>
     }
 }
 

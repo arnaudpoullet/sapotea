@@ -54,6 +54,7 @@ The platform has two sides of equal importance:
 | Refunds | Always in full. Unavailable item, 12 h missed, or shopper suspended before ordering → the request is refunded and closed, and can be re-submitted in one click. Money that arrives too late, or a wrong amount → refunded, and the customer can pay again. The app creates the refund by itself, and an admin sends the money |
 | Tracking link | Added once by the shopper, with the delivery company, when the store ships. Only an admin can change it later |
 | Returns | None: ordering is at the customer's own risk |
+| Lost or damaged at the carrier | Once the carrier has checked the parcel, an admin decides: delivered anyway, or refunded in full. With a refund, the shopper keeps their money, the carrier is not paid for that parcel, and Sapotea bears the rest, which it claims from the carrier outside the app |
 | Disputes | Flagged on the platform, handled case by case by Sapotea admin |
 | Monitoring | No automatic alerts in the MVP: admin filters requests by state and sorts by time in state |
 
@@ -66,6 +67,7 @@ OPEN (offers arrive, each valid 24 h)     → EXPIRED after 7 days without a pai
   → ORDERED                               (store order reference; ≤ 12 h after payment)
   → [tracking statuses take over: section 5]
   → CLOSED                                (when all shippings are delivered)
+                                          or REFUNDED if the carrier lost or damaged it
 
 Exits: UNAVAILABLE / 12 h missed / shopper suspended → REFUNDED (full) · DISPUTE → ON HOLD (admin)
 ```
@@ -112,6 +114,8 @@ No partial payments: the exact amount accepts the offer, and anything else is re
     - Below a minimum difference (1,000 XOF, set by an admin for each currency), nobody pays and Sapotea absorbs it.
     - A lighter parcel gives nothing back.
     - The shopper's balance does not wait: the item is right, so the check has passed.
+    - The parcel is then lost or damaged: the customer owes nothing for its weight, and gets back what they paid for it. If the carrier checks it again and it is fine, they owe it again.
+    - The customer is suspended, so they can't pay: the admin sees the request, and either restores the account or lets Sapotea pay the carrier.
     - Once paid or absorbed, the difference no longer changes.
 - **Split order:** never changes the price.
 
@@ -198,7 +202,6 @@ Two fields: **phase** and **status**; codes prefixed by phase; labels are transl
 | Préparation | Colis réceptionné | `PREP_RECEIVED` | Item | Carrier staff after check (or automatic mode) |
 | Préparation | En préparation | `PREP_PACKING` | Shipping | Carrier staff |
 | Transport | Expédié | `TRANSPORT_SHIPPED` | Shipping | Expedition departed |
-| Transport | En transit | `TRANSPORT_IN_TRANSIT` | Shipping | Expedition / carrier |
 | Transport | Arrivé à destination | `TRANSPORT_ARRIVED` | Shipping | Expedition arrived |
 | Livraison | En cours de livraison | `DELIVERY_IN_PROGRESS` | Shipping | Carrier staff: out for delivery (home) or transfer to the pickup point |
 | Livraison | Disponible au point de retrait | `DELIVERY_READY_FOR_PICKUP` | Shipping | Pickup point staff (pickup mode only) |
@@ -210,7 +213,7 @@ Livraison phase by mode:
 
 A failed home delivery attempt is an **incident** on *En cours de livraison* (see exceptions), not a new nominal status.
 
-The transport order shows the least advanced status of its items / shippings. Expeditions have their own internal statuses (planned, loading, departed, arrived, closed).
+The transport order shows the least advanced status of its items / shippings. Expeditions have their own internal statuses (planned, departed, arrived).
 
 The arrival status is neutral, and its label may show the country. There is no customs status.
 
@@ -219,20 +222,21 @@ The arrival status is neutral, and its label may show the country. There is no c
 | Problem | Reported by | When |
 |---|---|---|
 | Wrong or incomplete item | Carrier | At reception |
-| Damaged | Carrier | Any time |
-| Lost | Carrier or admin | Any time |
+| Damaged | Carrier, incl. the courier or pickup point that has the parcel | Any time |
+| Lost | Carrier, incl. the courier or pickup point that has the parcel, or admin | Any time |
 
-- It ends when the carrier checks the parcel again and it is fine.
+- Before the carrier's first check, the shopper solves it with the store. After it, an admin decides.
+- It ends when the carrier checks the parcel again and it is fine, before it joins an expedition, or when an admin has it delivered anyway or refunds the customer. How it ended is kept.
 - The shopper gets a message with the carrier's note. The customer only sees a neutral line on their request.
-- A price difference to pay also holds the parcel. Failed home deliveries and wrong delivery codes come with the delivery.
+- A price difference to pay also holds the parcel. So do too many failed home deliveries, until an admin lets the courier try again.
 
 ### Delivery code
 
 Like Uber Eats / Deliveroo, checked against market practice (Uber Eats 4-digit PIN; Amazon 6-digit OTP with 3 attempts for high-value parcels; Mondial Relay 6 digits or QR code for unstaffed lockers):
 
 - **4 random digits per shipping** (never derived from the phone number, which staff can see); length is a setting.
-- Shown only to the customer (app + WhatsApp), stored hashed.
-- **3 wrong entries → locked**; admin unlocks or a new code is sent. Every attempt logged with user and site.
+- Shown only to the customer (app + WhatsApp), once the parcel can be handed over. Computed from a server secret and never stored: a hash of 4 digits would protect nothing.
+- **3 wrong entries → locked**, until an admin sends a new code. Every attempt logged with user and site.
 - Re-sendable / regenerable (old code invalidated).
 - *Livré* only via a correct code, or an admin override logged with a reason.
 - Later: QR code in the app.
@@ -263,10 +267,10 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 |---|---|
 | **Owner** | Everything, incl. users, roles, sites, settings |
 | **Operations** | Reception and checks, tracking edits, packing, expeditions, labels, delivery code entry |
-| **Finance** | Invoices, payments, balances, price configuration; orders read-only |
-| **Support** | View orders and tracking, reply to disputes (messages, photos); no status or money changes |
-| **Pickup point** | Only shippings for their site: mark arrived, enter delivery code |
-| **Courier** | Only the home deliveries assigned to them: address, map pin, call the customer, record a failed attempt, enter delivery code |
+| **Finance** | Invoices, payments, balances, price configuration; orders read-only, without the customer |
+| **Support** | View orders and tracking, without the customer, reply to disputes (messages, photos); no status or money changes |
+| **Pickup point** | Only shippings for their site, with the customer's name and nothing else about them: mark arrived, enter delivery code, report a damaged or lost parcel |
+| **Courier** | Only the home deliveries assigned to them: address, map pin, call the customer, record a failed attempt, enter delivery code, report a damaged or lost parcel |
 
 ### Principles
 
@@ -291,7 +295,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 | Expéditions | Air and sea transport | Mode, reference, dates, list of shippings, batch status updates |
 | Suivi | Tracking | Yes (inbound via TrackingMore, rest manual) |
 | Tarification | Transport fees | One rate card |
-| Facturation | Invoices, payments, balances | Monthly statement for the Sapotea invoice |
+| Facturation | Invoices, payments, balances | Monthly statement for the Sapotea invoice: an order counts in the month it is delivered |
 | Litiges | Loss, damage, claims | Disputes handled by Sapotea admin |
 | Tableau de bord | Activity, KPIs, alerts | State filters; no alerts |
 | Reporting | Operations and finance | Later |
@@ -341,7 +345,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 - Carriers (active or not, preferred), sites, pickup points (approve or reject suggestions), users and roles, verified phone numbers (release)
 - Payment reconciliation: incoming payments, payouts, refunds, monthly carrier invoices
 - Problems on parcels: see and filter. Later, disputes: notes and resolution (release, partial payout, refund, close)
-- Tracker override (re-enter number, change carrier, stop); delivery code unlock / override
+- Tracker override (re-enter number, change carrier, stop); new delivery code / override
 - Settings: commission %, advance %, price tolerance, open requests per customer, deadlines (7 days / 24 h / 12 h), code length, countries / currencies
 
 ### Cross-cutting

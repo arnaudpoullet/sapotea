@@ -262,7 +262,8 @@ pub async fn detail_for_admin(connection: &mut PgConnection, id: Uuid) -> Result
         return Ok(None);
     };
     let customer = sqlx::query!(
-        r#"SELECT u.first_name || ' ' || u.last_name AS "name!", u.email, u.phone AS "phone: Phone", r.accepted_option_id
+        r#"SELECT u.first_name || ' ' || u.last_name AS "name!", u.email, u.phone AS "phone: Phone", r.accepted_option_id,
+                  u.id, u.suspended_at IS NOT NULL AS "suspended!"
            FROM requests r JOIN users u ON u.id = r.customer_id WHERE r.id = $1"#,
         id
     )
@@ -274,6 +275,8 @@ pub async fn detail_for_admin(connection: &mut PgConnection, id: Uuid) -> Result
         customer: customer.name,
         customer_email: customer.email,
         customer_phone: customer.phone,
+        customer_id: customer.id,
+        customer_suspended: customer.suspended,
         events: events(&mut *connection, id).await?,
         offers: super::offers::for_admin(connection, id).await?,
         accepted_option_id: customer.accepted_option_id,

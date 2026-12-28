@@ -1,0 +1,251 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, r.reference, s.status AS \"status: ShippingStatus\", extract(epoch FROM s.status_since)::bigint AS \"since!\", t.delivery_mode AS \"delivery_mode: DeliveryMode\",\n                  u.first_name || ' ' || u.last_name AS \"customer!\", c.name AS city, w.name AS \"pickup_point?\",\n                  r.district, r.description, r.landmarks, r.latitude_e6, r.longitude_e6, r.phone AS \"phone: Phone\",\n                  s.courier_id, k.first_name || ' ' || k.last_name AS courier, s.failed_attempts, h.hold AS \"hold: Hold\", s.wrong_codes >= n.delivery_code_attempts AS \"is_locked!\"\n           FROM shippings s JOIN transport_orders t ON t.id = s.transport_order_id JOIN requests r ON r.id = t.request_id\n           JOIN users u ON u.id = r.customer_id JOIN cities c ON c.id = r.city_id JOIN holds h ON h.request_id = r.id CROSS JOIN settings n\n           LEFT JOIN sites w ON w.id = r.pickup_point_id LEFT JOIN users k ON k.id = s.courier_id\n           WHERE t.organisation_id = $1 AND r.status = 'ordered' AND s.status IN ('arrived', 'delivering', 'ready')\n             AND ($2::uuid IS NULL OR s.courier_id = $2)\n             AND (NOT $3 OR (t.delivery_mode = 'pickup_point' AND s.status <> 'arrived' AND ($4::uuid[] IS NULL OR r.pickup_point_id = ANY ($4))))\n           ORDER BY s.status_since, s.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status: ShippingStatus",
+        "type_info": {
+          "Custom": {
+            "name": "shipping_status",
+            "kind": {
+              "Enum": [
+                "packing",
+                "shipped",
+                "arrived",
+                "delivering",
+                "ready",
+                "delivered"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "since!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "delivery_mode: DeliveryMode",
+        "type_info": {
+          "Custom": {
+            "name": "delivery_mode",
+            "kind": {
+              "Enum": [
+                "home",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "transport_orders",
+            "name": "delivery_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "customer!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cities",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "pickup_point?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sites",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "district",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "district"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "landmarks",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "landmarks"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "latitude_e6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "latitude_e6"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "longitude_e6",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "longitude_e6"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "phone: Phone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "phone"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "courier_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "courier_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "courier",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "failed_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "shippings",
+            "name": "failed_attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "hold: Hold",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "holds",
+            "name": "hold"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "is_locked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "37cab91bcb00b7232c4560f98939e0a1029edabea98fb8d52214870a243159ee"
+}

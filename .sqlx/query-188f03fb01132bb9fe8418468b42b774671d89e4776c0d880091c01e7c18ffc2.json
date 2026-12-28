@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shippings SET wrong_codes = wrong_codes + 1 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "188f03fb01132bb9fe8418468b42b774671d89e4776c0d880091c01e7c18ffc2"
+}

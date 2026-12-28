@@ -16,16 +16,16 @@ use common::dal::audit::NewAuditEntry;
 use common::dal::differences::{self, Changed};
 use common::dal::orders;
 use common::dal::parcels::{self, Locked};
-use common::dal::{payouts, pricing};
+use common::dal::{payouts, pricing, shippings};
 use common::model::access::{Permission, SiteScope};
 use common::model::audit::AuditAction;
 use common::model::auth::AuthUser;
-use common::model::enums::{ParcelStatus, ProblemKind};
+use common::model::enums::{ExpeditionStatus, ParcelStatus, ProblemKind, ProblemOutcome, RequestStatus};
 use common::model::error::ErrorCode;
 use common::model::organisation::Membership;
 use common::model::parcel::{Arrival, CarrierParcel, Contents, Loss, NewProblem, ParcelCheck, ParcelView, is_valid_note};
 use common::model::pricing::Parcel;
-use common::routes::{PATH_PARCEL_ARRIVAL, PATH_PARCEL_CHECK, PATH_PARCEL_PROBLEM, PATH_PARCELS, PATH_REQUEST_LOSS};
+use common::routes::{PATH_PARCEL_ARRIVAL, PATH_PARCEL_CHECK, PATH_PARCEL_PROBLEM, PATH_PARCELS, PATH_REQUEST_LOSS, PATH_REQUEST_WAIVER};
 use serde::Deserialize;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -46,7 +46,7 @@ pub fn parcel_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
 }
 
 pub fn admin_parcel_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new().route(PATH_REQUEST_LOSS, post(lose))
+    Router::new().route(PATH_REQUEST_LOSS, post(lose)).route(PATH_REQUEST_WAIVER, post(waive))
 }
 
 #[derive(Deserialize)]
@@ -74,7 +74,7 @@ async fn list(
 }
 
 /// A parcel of this carrier. Once a site has it, only the members of that site find it.
-async fn lock(connection: &mut PgConnection, membership: &Membership, item_id: Uuid) -> Result<Locked, ApiError> {
+pub async fn lock(connection: &mut PgConnection, membership: &Membership, item_id: Uuid) -> Result<Locked, ApiError> {
     let item = parcels::lock(connection, item_id).await.map_err(|error| fail!("parcels.lock", error, %item_id))?;
     let is_visible = |item: &Locked| match (&membership.access.sites, item.site_id) {
         (SiteScope::Only(sites), Some(site_id)) => sites.contains(&site_id),
@@ -139,6 +139,10 @@ async fn check(
         .await
         .map_err(|error| fail!("parcels.check.order", error, %request_id))?
         .ok_or(ErrorCode::NotFound)?;
+    // Once it joined an expedition, it is packed.
+    if order.status != RequestStatus::Ordered || journey(&mut transaction, item_id).await?.is_some() {
+        return Err(ErrorCode::Outdated.into());
+    }
     let terms = differences::terms(&mut *transaction, request_id)
         .await
         .map_err(|error| fail!("parcels.check.terms", error, %request_id))?
@@ -147,7 +151,7 @@ async fn check(
     parcels::receive(&mut transaction, item_id, site_id, &contents, user.id)
         .await
         .map_err(|error| fail!("parcels.check", error, %item_id))?;
-    parcels::close_problem(&mut *transaction, item_id, user.id)
+    parcels::close_problem(&mut *transaction, item_id, ProblemOutcome::Checked, user.id)
         .await
         .map_err(|error| fail!("parcels.check.problem", error, %item_id))?;
     let changed = differences::change(&mut transaction, &order, &quote, &terms.currency)
@@ -182,8 +186,12 @@ async fn check(
     Ok(StatusCode::NO_CONTENT)
 }
 
+async fn journey(connection: &mut PgConnection, item_id: Uuid) -> Result<Option<ExpeditionStatus>, ApiError> {
+    shippings::journey(connection, item_id).await.map_err(|error| fail!("parcels.journey", error, %item_id))
+}
+
 /// Stores a problem and tells the shopper, once. Call with the item locked.
-async fn open_problem(services: &Services, connection: &mut PgConnection, item: &Locked, kind: ProblemKind, note: &str, actor_id: Uuid) -> Result<String, ApiError> {
+pub async fn open_problem(services: &Services, connection: &mut PgConnection, item: &Locked, kind: ProblemKind, note: &str, actor_id: Uuid) -> Result<String, ApiError> {
     if !is_valid_note(note) {
         return Err(ErrorCode::InvalidValue.into());
     }
@@ -192,9 +200,18 @@ async fn open_problem(services: &Services, connection: &mut PgConnection, item: 
         .await
         .map_err(|error| fail!("parcels.problem.order", error, %request_id))?
         .ok_or(ErrorCode::NotFound)?;
+    if order.status != RequestStatus::Ordered {
+        return Err(ErrorCode::Outdated.into());
+    }
     let is_new = parcels::open_problem(connection, item_id, kind, note.trim(), actor_id)
         .await
         .map_err(|error| fail!("parcels.problem", error, %item_id))?;
+    // They don't pay for the transport of what does not arrive in good condition.
+    let is_refunded = kind != ProblemKind::WrongItem && differences::cancel(connection, &order).await.map_err(|error| fail!("parcels.problem.difference", error, %request_id))?;
+    if is_refunded {
+        let product = order.product.clone();
+        notifications::queue(services, connection, order.customer_id, &Notification::PaymentRefunded { request_id, product }).await?;
+    }
     if is_new {
         let shopper_id = order.shopper_id;
         let problem = Notification::ParcelProblem {
@@ -220,7 +237,9 @@ async fn report(
     if kind == ProblemKind::WrongItem && item.status == ParcelStatus::Received {
         return Err(ErrorCode::Outdated.into());
     }
-    if kind != ProblemKind::Lost {
+    // On its way, no warehouse has it.
+    let has_left = journey(&mut transaction, item_id).await?.is_some_and(|status| status != ExpeditionStatus::Planned);
+    if kind != ProblemKind::Lost && !has_left {
         let site_id = site_id.ok_or(ErrorCode::InvalidValue)?;
         check_site(&mut transaction, &membership, &item, site_id).await?;
         parcels::put_at(&mut transaction, item_id, site_id, user.id)
@@ -248,6 +267,26 @@ async fn lose(Extension(services): Extension<Services>, Extension(admin): Extens
         organisation_id: Some(item.carrier_id),
         detail: &reference,
         ..NewAuditEntry::new(admin.id, AuditAction::ParcelLost)
+    };
+    audit::commit(transaction, &entry).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// We pay for the heavier parcel, because its customer is suspended and can't.
+async fn waive(Extension(services): Extension<Services>, Extension(admin): Extension<AuthUser>, Ids(request_id): Ids<Uuid>) -> Result<StatusCode, ApiError> {
+    let mut transaction = audit::begin(&services).await?;
+    let order = orders::lock(&mut transaction, request_id)
+        .await
+        .map_err(|error| fail!("parcels.waive.order", error, %request_id))?
+        .ok_or(ErrorCode::NotFound)?;
+    let is_waived = differences::waive(&mut transaction, &order).await.map_err(|error| fail!("parcels.waive", error, %request_id))?;
+    if !is_waived {
+        return Err(ErrorCode::Outdated.into());
+    }
+    let entry = NewAuditEntry {
+        organisation_id: Some(order.carrier_id),
+        detail: &order.reference,
+        ..NewAuditEntry::new(admin.id, AuditAction::DifferenceWaived)
     };
     audit::commit(transaction, &entry).await?;
     Ok(StatusCode::NO_CONTENT)
