@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x.rate_card AS \"rate_card: Json<RateCardDetails>\", r.delivery_mode AS \"delivery_mode: DeliveryMode\", r.city_id,\n                  c.code, c.decimals, x.per_euro, c.min_difference\n           FROM requests r JOIN offer_options x ON x.id = r.accepted_option_id JOIN currencies c ON c.code = x.currency WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rate_card: Json<RateCardDetails>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "rate_card"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "delivery_mode: DeliveryMode",
+        "type_info": {
+          "Custom": {
+            "name": "delivery_mode",
+            "kind": {
+              "Enum": [
+                "home",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "delivery_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "city_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "city_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "decimals",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "decimals"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "per_euro",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "per_euro"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "min_difference",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "min_difference"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f9d3a058650227c1258757f7ead0d5a11096fa890766b0e2dee7341e849eb824"
+}

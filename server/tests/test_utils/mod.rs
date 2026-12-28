@@ -13,6 +13,7 @@ use common::model::carrier::{CarrierStatus, DeliveryZone};
 use common::model::enums::{DeliveryMode, Locale, OrganisationRole, RateMethod, RequestStatus, ShopperStatus, SiteKind, TransportMode};
 use common::model::error::{ErrorCode, ErrorResponse};
 use common::model::offer::{NewOffer, ReceivedOffer};
+use common::model::order::{ItemPrice, Purchase};
 use common::model::organisation::{BackofficeMe, CreateOrganisationRequest, InviteMemberRequest, InviteRequest, Team};
 use common::model::payment::{Declaration, PaymentStarted, Receipt, StartPayment, TransferAccount};
 use common::model::phone::Phone;
@@ -68,6 +69,8 @@ pub fn services(pool: PgPool) -> Services {
             name: "Wave".into(),
             number: Phone::parse("+221770000000").unwrap(),
         }])))),
+        tracking: None,
+        is_test: false,
     }
 }
 
@@ -617,6 +620,47 @@ pub async fn pay(app: &TestApp, market: &Market, request: Uuid, option_id: Uuid)
     let started: PaymentStarted = json(started).await;
     assert_status(&declare(app, market, request, started.payment_id).await, StatusCode::NO_CONTENT);
     post(app, &abs_payment_receipt(started.payment_id), &market.admin, &found(started.total)).await
+}
+
+/// The shopper finds the goods at 35 euros each.
+pub async fn confirm(app: &TestApp, shopper: &Buyer, request: Uuid) -> Response {
+    post(app, &abs_order_confirmation(shopper.id, request), &shopper.owner, &ItemPrice { price: dec!(35) }).await
+}
+
+pub async fn purchase(app: &TestApp, shopper: &Buyer, request: Uuid) -> Response {
+    let order = Purchase { store_reference: "FR-1234".into() };
+    post(app, &abs_order_purchase(shopper.id, request), &shopper.owner, &order).await
+}
+
+/// A request that the customer paid 100 euros for: 80 to the shopper and 20 to Acme, by air.
+pub async fn paid(app: &TestApp, market: &Market) -> Uuid {
+    let id = ask(app, market).await;
+    offer(app, market, &market.shopper, id).await;
+    let offers = received(app, market, id).await;
+    let option = offers[0].options.iter().find(|option| option.total_euros == dec!(100)).unwrap().id;
+    assert_status(&pay(app, market, id, option).await, StatusCode::NO_CONTENT);
+    id
+}
+
+/// A request whose goods are bought.
+pub async fn ordered(app: &TestApp, market: &Market) -> Uuid {
+    let id = paid(app, market).await;
+    assert_status(&confirm(app, &market.shopper, id).await, StatusCode::NO_CONTENT);
+    assert_status(&purchase(app, &market.shopper, id).await, StatusCode::NO_CONTENT);
+    id
+}
+
+/// A warehouse of Acme in Paris, where the store's country is.
+pub async fn warehouse(app: &TestApp, market: &Market, name: &str) -> Uuid {
+    sqlx::query("INSERT INTO cities (id, country, name) VALUES ($1, 'FR', 'Paris') ON CONFLICT DO NOTHING")
+        .bind(Uuid::new_v4())
+        .execute(&app.services.pool)
+        .await
+        .unwrap();
+    let paris: Uuid = sqlx::query_scalar("SELECT id FROM cities WHERE name = 'Paris'").fetch_one(&app.services.pool).await.unwrap();
+    let created = post(app, &abs_sites(market.acme.id), &market.acme.owner, &site(SiteKind::Warehouse, name, paris)).await;
+    assert_status(&created, StatusCode::CREATED);
+    serde_json::from_str(&text(created).await).unwrap()
 }
 
 /// Forgets the emails that were sent so far.

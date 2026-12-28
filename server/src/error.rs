@@ -28,6 +28,7 @@ impl IntoResponse for ApiError {
             | ErrorCode::InvalidPhone
             | ErrorCode::PhoneRequired
             | ErrorCode::NoCarrier
+            | ErrorCode::NoPrice
             | ErrorCode::OfferTooLow
             | ErrorCode::PriceDiffers
             | ErrorCode::InvalidUrl
@@ -36,7 +37,9 @@ impl IntoResponse for ApiError {
             ErrorCode::InvalidCredentials | ErrorCode::Unauthorized | ErrorCode::SocialLoginFailed | ErrorCode::SocialEmailMissing => StatusCode::UNAUTHORIZED,
             ErrorCode::EmailUnconfirmed | ErrorCode::AccountSuspended | ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::NotFound => StatusCode::NOT_FOUND,
-            ErrorCode::AlreadyMember | ErrorCode::OfferExists | ErrorCode::TooManyOpenRequests | ErrorCode::ReferenceUsed | ErrorCode::Outdated => StatusCode::CONFLICT,
+            ErrorCode::AlreadyMember | ErrorCode::OfferExists | ErrorCode::TooManyOpenRequests | ErrorCode::ReferenceUsed | ErrorCode::PaymentChecking | ErrorCode::SizeUsed | ErrorCode::Outdated => {
+                StatusCode::CONFLICT
+            }
             ErrorCode::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::PaymentUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,

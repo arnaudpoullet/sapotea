@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE trackers SET stopped = true, provider = NULL, provider_id = NULL WHERE item_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3bf32dad85b0473643f07fc31dcbc11758c0b60ef433414bedfb5bffed23f11c"
+}

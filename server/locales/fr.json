@@ -34,7 +34,7 @@
     },
     "payment_missing": {
       "subject": "Nous ne trouvons pas votre paiement pour %{product}",
-      "body": "Bonjour %{name},\n\nNous avons cherché votre paiement pour : %{product}, sans le trouver.\n\nSi vous n'avez pas payé, vous pouvez encore le faire tant que l'offre est valable. Si vous avez payé, vérifiez le numéro et le montant, puis prévenez-nous à nouveau :\n\n%{link}"
+      "body": "Bonjour %{name},\n\nNous avons cherché votre paiement pour : %{product}, sans le trouver.\n\nSi vous n'avez pas payé, votre demande vous indique si vous pouvez encore le faire. Si vous avez payé, vérifiez le numéro et le montant, puis prévenez-nous à nouveau :\n\n%{link}"
     },
     "payment_refunded": {
       "subject": "Nous vous rendons votre paiement pour %{product}",
@@ -83,6 +83,35 @@
     "shopper_suspended": {
       "subject": "Votre compte d'acheteur est suspendu",
       "body": "Bonjour %{name},\n\nVotre compte d'acheteur est suspendu : vous ne pouvez plus faire d'offres. Vos propres demandes ne changent pas.\n\n%{link}"
+    },
+    "parcel_received": {
+      "subject": "%{product} : c'est arrivé chez le transporteur",
+      "body": "Bonjour %{name},\n\nLe transporteur a reçu et vérifié : %{product}. Tout va bien.\n\nSuivez votre demande ici :\n\n%{link}"
+    },
+    "difference_due": {
+      "subject": "Un supplément à payer pour %{product}",
+      "body": "Bonjour %{name},\n\nLe transporteur a reçu et vérifié : %{product}. Le transport du colis coûte plus cher que prévu, à cause de son poids, de sa taille ou de son contenu.\n\nIl vous reste %{amount} à payer. Voyez comment ici :\n\n%{link}"
+    },
+    "difference_paid": {
+      "subject": "Nous avons reçu votre supplément pour %{product}",
+      "body": "Bonjour %{name},\n\nNous avons reçu le supplément pour : %{product}. Vous n'avez plus rien à payer.\n\n%{link}"
+    },
+    "parcel_problem": {
+      "subject": "Un problème avec le colis pour %{product}",
+      "body": "Bonjour %{name},\n\nIl y a un problème avec le colis pour : %{product}.\n\n%{problem} : %{note}\n\nVoir la commande :\n\n%{link}"
+    },
+    "balance_due": {
+      "subject": "%{product} est vérifié : votre solde arrive",
+      "body": "Bonjour %{name},\n\nLe transporteur a reçu et vérifié : %{product}. Nous allons vous envoyer le reste de votre argent.\n\n%{link}"
+    },
+    "balance_sent": {
+      "subject": "Votre solde pour %{product} est envoyé",
+      "body": "Bonjour %{name},\n\nNous vous avons envoyé le reste de votre argent pour : %{product}.\n\n%{link}"
     }
+  },
+  "problems": {
+    "wrong_item": "Article incorrect ou incomplet",
+    "damaged": "Endommagé",
+    "lost": "Perdu"
   }
 }

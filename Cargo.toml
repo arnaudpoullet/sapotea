@@ -27,7 +27,7 @@ axum = { version = "0.8", features = ["http2"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
 axum-extra = { version = "0.12", features = ["cookie-private"] }
 http = "1"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "uuid", "rust_decimal", "migrate", "macros", "derive"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "uuid", "rust_decimal", "migrate", "macros", "derive", "json"] }
 argon2 = "0.6"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
 reqwest = { version = "0.13", default-features = false, features = ["form", "json", "rustls"] }

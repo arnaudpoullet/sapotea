@@ -36,6 +36,12 @@ pub enum ErrorCode {
     OfferTooLow,
     /// No carrier has a price for this parcel.
     NoCarrier,
+    /// No rule of the carrier fits what is in this parcel.
+    NoPrice,
+    /// The customer says they paid the difference, and an admin has to look for the money first.
+    PaymentChecking,
+    /// Offers were priced with these dimensions.
+    SizeUsed,
     /// We cannot take payments now.
     PaymentUnavailable,
     /// This transaction was already entered.

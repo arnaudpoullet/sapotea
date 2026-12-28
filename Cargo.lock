@@ -35,6 +35,7 @@ dependencies = [
  "console_error_panic_hook",
  "leptos",
  "leptos_router",
+ "rust_decimal",
  "strum",
  "ui",
  "uuid",

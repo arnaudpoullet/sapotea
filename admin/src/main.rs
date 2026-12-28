@@ -1,5 +1,6 @@
 mod audit;
 mod organisations;
+mod parcels;
 mod payments;
 mod phones;
 mod places;
@@ -10,6 +11,7 @@ mod settings;
 mod shoppers;
 mod sites;
 mod stores;
+mod testing;
 
 use crate::audit::AuditPage;
 use crate::organisations::Organisations;
@@ -23,6 +25,7 @@ use crate::settings::SettingsPage;
 use crate::shoppers::ShoppersPage;
 use crate::sites::SitesPage;
 use crate::stores::StoresPage;
+use crate::testing::{TestBanner, provide_tools};
 use common::routes::ADMIN_MOUNT;
 use leptos::prelude::*;
 use leptos_router::components::{A, Route, Router, Routes};
@@ -35,11 +38,12 @@ fn main() {
 
 #[component]
 fn App() -> impl IntoView {
+    provide_tools();
     view! {
         <header class="p-4 font-bold text-brand">"Sapotea - Admin"</header>
         <main class="p-4">
             <Router base=ADMIN_MOUNT>
-                <Gate><Navigation/><Routes fallback=|| "This page does not exist.">
+                <Gate><TestBanner/><Navigation/><Routes fallback=|| "This page does not exist.">
                     <Route path=path!("/") view=Organisations/>
                     <Route path=path!("/sites") view=SitesPage/>
                     <Route path=path!("/places") view=PlacesPage/>

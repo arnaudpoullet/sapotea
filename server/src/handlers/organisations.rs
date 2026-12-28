@@ -2,6 +2,7 @@ use crate::auth::middleware::{require_member, require_permission, require_user};
 use crate::email::{self, checked_email};
 use crate::error::{ApiError, Ids, JsonBody};
 use crate::handlers::carriers::zone_routes;
+use crate::handlers::parcels::parcel_routes;
 use crate::handlers::pricing::rate_routes;
 use crate::handlers::shoppers::{self, application_routes, shopper_routes};
 use crate::handlers::sites::site_routes;
@@ -39,6 +40,7 @@ pub fn backoffice_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .merge(site_routes())
         .merge(zone_routes())
         .merge(rate_routes())
+        .merge(parcel_routes())
         .merge(shopper_routes())
         .layer(from_fn(require_member));
     Router::new()

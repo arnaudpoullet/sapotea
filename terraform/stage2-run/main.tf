@@ -14,13 +14,16 @@ locals {
     "WHATSAPP_PHONE_NUMBER_ID",
     "WHATSAPP_VERIFY_TOKEN",
   ]
+  trackingmore_secrets = ["TRACKINGMORE_API_KEY", "TRACKINGMORE_WEBHOOK_SECRET"]
   # The secret of DATABASE_URL is sapotea-database_url.
   secrets = toset(concat(
     ["DATABASE_URL", "COOKIE_KEY", "JWT_SECRET", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY"],
     flatten([for provider in var.social_providers : local.social_secrets[provider]]),
     var.whatsapp_enabled ? local.whatsapp_secrets : [],
+    var.trackingmore_enabled ? local.trackingmore_secrets : [],
   ))
-  settings = {
+  is_staging = var.environment == "staging"
+  settings = merge({
     ASSETS_BUCKET               = "${var.project_id}-assets"
     BASE_URL                    = local.base_url
     PAYMENT_ORANGE_MONEY_NUMBER = var.payment_orange_money_number
@@ -29,7 +32,7 @@ locals {
     SES_FROM_EMAIL              = var.email_from
     SES_SMTP_HOST               = var.ses_smtp_host
     SUPPORT_EMAIL               = var.support_email
-  }
+    }, local.is_staging ? { ENV = "staging" } : {})
 }
 
 data "google_service_account" "runtime" {
@@ -49,8 +52,8 @@ resource "google_cloud_run_v2_service" "server" {
 
     scaling {
       min_instance_count = 0
-      # Each opens up to 7 database connections.
-      max_instance_count = 3
+      # Each opens up to 7 database connections. The fake tracking provider keeps its parcels in memory.
+      max_instance_count = local.is_staging ? 1 : 3
     }
 
     containers {

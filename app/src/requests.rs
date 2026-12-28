@@ -6,15 +6,17 @@ use crate::paths::{Page, QUERY_FROM};
 use common::client;
 use common::format::{duration, money};
 use common::model::auth::AuthUser;
-use common::model::enums::{DeliveryMode, PaymentStatus, RequestStatus, TransportMode};
+use common::model::enums::{DeliveryMode, DifferenceStatus, InboundStatus, ParcelStatus, PaymentStatus, RequestStatus, TransportMode};
 use common::model::error::ErrorCode;
 use common::model::offer::{OfferOption, ReceivedOffer};
-use common::model::payment::{Checkout, Declaration, OwnPayment, PaymentStarted, StartPayment};
+use common::model::parcel::{CustomerParcel, OwnDifference};
+use common::model::payment::{Checkout, Declaration, OwnPayment, PaymentStarted, StartDifference, StartPayment};
 use common::model::phone::Phone;
 use common::model::request::{Address, Destination, DestinationOption, NewRequest, Position, Request, RequestHistory};
 use common::model::store::Store;
 use common::routes::{
-    ABS_REQUESTS, ABS_STORES, abs_destinations, abs_payment_declaration, abs_request, abs_request_cancellation, abs_request_offers, abs_request_payments, abs_request_resubmission, page_request,
+    ABS_REQUESTS, ABS_STORES, abs_destinations, abs_difference_payments, abs_payment_declaration, abs_request, abs_request_cancellation, abs_request_offers, abs_request_payments,
+    abs_request_resubmission, page_request,
 };
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
@@ -22,6 +24,7 @@ use leptos::web_sys::js_sys::Date;
 use leptos_meta::Title;
 use leptos_router::components::A;
 use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
@@ -414,12 +417,17 @@ fn RequestDetail(id: Uuid, phone: String) -> impl IntoView {
         };
         state.run(call, move |path| navigate(&path, Default::default()));
     });
+    let proceed = move |payment: PaymentStarted| match &payment.checkout {
+        Checkout::Redirect(url) => drop(window().location().set_href(url)),
+        Checkout::Transfer(_) => started.set(Some(payment)),
+    };
     let pay = Callback::new(move |option_id: Uuid| {
         let call = async move { client::post::<PaymentStarted>(&abs_request_payments(id), &StartPayment { option_id, locale: locale.into() }).await };
-        state.run(call, move |payment| match &payment.checkout {
-            Checkout::Redirect(url) => drop(window().location().set_href(url)),
-            Checkout::Transfer(_) => started.set(Some(payment)),
-        });
+        state.run(call, proceed);
+    });
+    let pay_difference = Callback::new(move |()| {
+        let call = async move { client::post::<PaymentStarted>(&abs_difference_payments(id), &StartDifference { locale: locale.into() }).await };
+        state.run(call, proceed);
     });
     let declare = Callback::new(move |payment_id: Uuid| match Phone::parse(&payer_phone.get_untracked()) {
         None => state.error.set(Some(ErrorCode::InvalidPhone)),
@@ -429,7 +437,12 @@ fn RequestDetail(id: Uuid, phone: String) -> impl IntoView {
         ),
     });
     let content = move || {
-        let (RequestHistory { request, payment, .. }, offers) = loaded.get()?;
+        let (
+            RequestHistory {
+                request, payment, parcel, difference, ..
+            },
+            offers,
+        ) = loaded.get()?;
         let details = request.details;
         let status = request.status;
         let checking = payment.as_ref().is_some_and(|payment| payment.status == PaymentStatus::Declared);
@@ -466,7 +479,11 @@ fn RequestDetail(id: Uuid, phone: String) -> impl IntoView {
                     };
                     choose.into_any()
                 }
-                RequestStatus::Paid | RequestStatus::Confirmed | RequestStatus::Ordered => view! { <Chosen offers/> }.into_any(),
+                RequestStatus::Paid | RequestStatus::Confirmed | RequestStatus::Ordered => view! {
+                    <Progress parcel/>
+                    {difference.map(|owed| view! { <ExtraCost owed reference=request.reference.clone() started payer_phone state pay=pay_difference declare/> })}
+                    <Chosen offers/>
+                }.into_any(),
                 RequestStatus::Expired | RequestStatus::Refunded if request.resubmitted_as.is_some() => view! {
                     <p><a class=LINK href=request.resubmitted_as.map(|id| page_request(locale.into(), id))>{td_string!(locale, requests.resubmitted)}</a></p>
                 }.into_any(),
@@ -565,9 +582,108 @@ fn payment_text(locale: Locale, status: RequestStatus, payment: Option<&OwnPayme
         (PaymentStatus::Cancelled, _) if payment.declarable => None,
         (PaymentStatus::Cancelled, _) => Some(td_string!(locale, requests.lost)),
         (PaymentStatus::Accepted, RequestStatus::Refunded) | (PaymentStatus::Refunded, _) => Some(refund),
-        (PaymentStatus::Accepted, RequestStatus::Ordered) => Some(td_string!(locale, requests.bought_hint)),
+        // The parcel says more.
+        (PaymentStatus::Accepted, RequestStatus::Ordered) => None,
         (PaymentStatus::Accepted, _) => Some(td_string!(locale, requests.pay_hint)),
     }
+}
+
+/// The three steps to the customer, and what is happening in the current one.
+#[component]
+fn Progress(parcel: Option<CustomerParcel>) -> impl IntoView {
+    let locale = expect_context::<Locale>();
+    let current = usize::from(parcel.as_ref().is_some_and(|parcel| parcel.status == ParcelStatus::Received));
+    let steps = [td_string!(locale, requests.preparation), td_string!(locale, requests.transport), td_string!(locale, requests.delivery)];
+    let step = |(index, name): (usize, &'static str)| {
+        let (bar, text) = match index.cmp(&current) {
+            Ordering::Less => ("bg-brand", ""),
+            Ordering::Equal => ("bg-brand", "font-bold"),
+            Ordering::Greater => ("bg-ink/20", "opacity-70"),
+        };
+        view! {
+            <li class=format!("flex flex-1 flex-col gap-1 {text}") aria-current=(index == current).then_some("step")>
+                <span class=format!("h-2 rounded {bar}")></span>
+                {name}
+            </li>
+        }
+    };
+    let details = parcel.map(|parcel| {
+        let text = match (parcel.status, parcel.inbound) {
+            (ParcelStatus::Created, _) => td_string!(locale, requests.parcel_created),
+            (ParcelStatus::AwaitingReception, Some(InboundStatus::Moving)) => td_string!(locale, requests.parcel_moving),
+            (ParcelStatus::AwaitingReception, _) => td_string!(locale, requests.parcel_sent),
+            (ParcelStatus::DeliveredToWarehouse, _) => td_string!(locale, requests.parcel_arrived),
+            (ParcelStatus::Received, _) => td_string!(locale, requests.parcel_received),
+        };
+        view! {
+            <p role="status">{text}</p>
+            {parcel.has_problem.then(|| view! { <p role="status">{td_string!(locale, requests.parcel_problem)}</p> })}
+            {parcel.tracking_url.map(|url| view! { <a class=format!("{LINK} self-start") href=url target="_blank" rel="noopener noreferrer external">{td_string!(locale, requests.track)}</a> })}
+        }
+    });
+    view! {
+        <ol class="flex gap-2">{steps.into_iter().enumerate().map(step).collect_view()}</ol>
+        {details}
+    }
+}
+
+/// What a heavier parcel adds to the price, and how to pay it.
+#[component]
+fn ExtraCost(
+    owed: OwnDifference,
+    reference: String,
+    started: RwSignal<Option<PaymentStarted>>,
+    payer_phone: RwSignal<String>,
+    state: FormState,
+    pay: Callback<()>,
+    declare: Callback<Uuid>,
+) -> impl IntoView {
+    let locale = expect_context::<Locale>();
+    let OwnDifference { difference, payment } = owed;
+    let amount = money(difference.amount, &difference.currency);
+    if difference.status == DifferenceStatus::Paid {
+        return view! { <p>{td_string!(locale, requests.extra_paid)} " " {amount}</p> }.into_any();
+    }
+    let status = payment.as_ref().map(|payment| payment.status);
+    let is_over = difference.status == DifferenceStatus::Cancelled;
+    let is_declarable = payment.as_ref().is_some_and(|payment| payment.declarable);
+    let news = match status {
+        // The customer said they paid it.
+        Some(PaymentStatus::Cancelled) if is_over && !is_declarable => Some(td_string!(locale, requests.checking_old_extra)),
+        Some(PaymentStatus::Declared) => Some(td_string!(locale, requests.checking_extra)),
+        Some(PaymentStatus::Rejected) => Some(td_string!(locale, requests.missing)),
+        Some(PaymentStatus::Refunded) => Some(td_string!(locale, requests.extra_refunded)),
+        _ => None,
+    };
+    let is_checking = status == Some(PaymentStatus::Declared);
+    let already_paid = payment.filter(|payment| payment.declarable).map(|payment| payment.id);
+    if is_over {
+        return view! {
+            <section class=CARD>
+                <p>{td_string!(locale, requests.extra_over)} " " {amount}</p>
+                {news.map(|news| view! { <p role="status">{news}</p> })}
+                {already_paid.map(|id| view! { <AlreadyPaid id payer_phone state declare/> })}
+            </section>
+        }
+        .into_any();
+    }
+    let block = move || match started.get() {
+        Some(payment) => view! { <Transfer payment reference=reference.clone() payer_phone state declare back=Callback::new(move |()| started.set(None))/> }.into_any(),
+        None => view! {
+            <button class=format!("{BUTTON} self-start") disabled=move || state.pending.get() on:click=move |_| pay.run(())>{td_string!(locale, requests.pay)}</button>
+            {already_paid.map(|id| view! { <AlreadyPaid id payer_phone state declare/> })}
+        }
+        .into_any(),
+    };
+    view! {
+        <section class=CARD>
+            <h2 class="text-xl">{td_string!(locale, requests.extra)} " " {amount}</h2>
+            <p>{td_string!(locale, requests.extra_hint)}</p>
+            {news.map(|news| view! { <p role="status">{news}</p> })}
+            {(!is_checking).then_some(block)}
+        </section>
+    }
+    .into_any()
 }
 
 /// Where to send the money, and "I have paid".

@@ -2,6 +2,7 @@
 
 use super::enums::{PayoutStatus, RequestStatus, TransportMode};
 use super::money::is_valid_amount;
+use super::parcel::{AdminParcel, ShopperParcel};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -29,7 +30,15 @@ pub struct Order {
     pub mode: TransportMode,
     /// The carrier's places in the store's country.
     pub ship_to: Vec<ShipTo>,
-    pub advance: Option<Advance>,
+    pub advance: Option<ShopperPayout>,
+    /// Once the carrier has checked the parcel.
+    pub balance: Option<ShopperPayout>,
+    /// What the balance will be, once the advance is known.
+    pub expected_balance: Option<Decimal>,
+    /// Once the goods are bought.
+    pub parcel: Option<ShopperParcel>,
+    /// A made-up tracking number to propose. Only in a test environment.
+    pub test_number: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,8 +49,9 @@ pub struct ShipTo {
     pub city: String,
 }
 
+/// Money for the shopper.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Advance {
+pub struct ShopperPayout {
     pub euros: Decimal,
     pub status: PayoutStatus,
 }
@@ -72,5 +82,7 @@ pub struct AdminOrder {
     pub item_price: Option<Decimal>,
     pub verified_price: Option<Decimal>,
     pub store_reference: Option<String>,
-    pub advance: Option<Advance>,
+    pub advance: Option<ShopperPayout>,
+    pub balance: Option<ShopperPayout>,
+    pub parcel: Option<AdminParcel>,
 }

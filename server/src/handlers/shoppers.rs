@@ -1,7 +1,7 @@
 use crate::auth::middleware::require_shopper;
 use crate::error::{ApiError, Ids, JsonBody, Params};
 use crate::handlers::requests::{begin, commit};
-use crate::handlers::{offers, orders};
+use crate::handlers::{offers, orders, tracking};
 use crate::notifications::{self, Notification};
 use crate::services::Services;
 use crate::{audit, fail};
@@ -22,8 +22,8 @@ use common::model::places::is_country_code;
 use common::model::request::OpenRequest;
 use common::model::shopper::{Shopper, ShopperApplication, ShopperDecision, Suspension};
 use common::routes::{
-    PATH_ORDER_CONFIRMATION, PATH_ORDER_PURCHASE, PATH_ORDER_UNAVAILABILITY, PATH_ORDERS, PATH_OWN_OFFER, PATH_OWN_OFFERS, PATH_REQUEST_OFFERS, PATH_REQUESTS, PATH_SHOPPER_APPLICATION,
-    PATH_SHOPPER_STATUS, PATH_SHOPPER_TERMS, PATH_SHOPPERS, PATH_SUSPENSION,
+    PATH_ORDER_CONFIRMATION, PATH_ORDER_PURCHASE, PATH_ORDER_TRACKING, PATH_ORDER_UNAVAILABILITY, PATH_ORDERS, PATH_OWN_OFFER, PATH_OWN_OFFERS, PATH_REQUEST_OFFERS, PATH_REQUESTS,
+    PATH_SHOPPER_APPLICATION, PATH_SHOPPER_STATUS, PATH_SHOPPER_TERMS, PATH_SHOPPERS, PATH_SUSPENSION, PATH_TRACKING_CARRIERS,
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
@@ -46,6 +46,8 @@ pub fn shopper_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route(PATH_ORDER_CONFIRMATION, post(orders::confirm))
         .route(PATH_ORDER_UNAVAILABILITY, post(orders::unavailable))
         .route(PATH_ORDER_PURCHASE, post(orders::purchase))
+        .route(PATH_ORDER_TRACKING, put(tracking::set_link))
+        .route(PATH_TRACKING_CARRIERS, post(tracking::suggest))
         .layer(from_fn(require_shopper))
 }
 

@@ -1,7 +1,9 @@
-//! What Meta tells us about WhatsApp, and payment providers about payments.
+//! What Meta tells us about WhatsApp, and payment providers about payments, and tracking
+//! providers about parcels.
 
 use crate::error::{ApiError, Ids};
 use crate::handlers::payments::collect;
+use crate::handlers::tracking;
 use crate::payments::WebhookError;
 use crate::services::Services;
 use crate::whatsapp::{Incoming, Notification, Report, WhatsApp, find_code};
@@ -18,7 +20,7 @@ use common::model::audit::AuditAction;
 use common::model::enums::PaymentProvider;
 use common::model::error::ErrorCode;
 use common::model::phone::Phone;
-use common::routes::{PATH_PAYMENT_WEBHOOK, PATH_WHATSAPP};
+use common::routes::{PATH_PAYMENT_WEBHOOK, PATH_TRACKING_WEBHOOK, PATH_WHATSAPP};
 use rust_i18n::t;
 use serde::Deserialize;
 
@@ -27,7 +29,10 @@ const SIGNATURE: &str = "x-hub-signature-256";
 const NOT_FOR_SUPPORT: [&str; 2] = ["reaction", "system"];
 
 pub fn webhook_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    Router::new().route(PATH_WHATSAPP, get(subscribe).post(receive)).route(PATH_PAYMENT_WEBHOOK, post(payments))
+    Router::new()
+        .route(PATH_WHATSAPP, get(subscribe).post(receive))
+        .route(PATH_PAYMENT_WEBHOOK, post(payments))
+        .route(PATH_TRACKING_WEBHOOK, post(tracking::receive))
 }
 
 async fn payments(Extension(services): Extension<Services>, Ids(provider): Ids<PaymentProvider>, headers: HeaderMap, body: Bytes) -> Result<StatusCode, ApiError> {

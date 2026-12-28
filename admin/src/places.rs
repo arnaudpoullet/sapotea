@@ -6,6 +6,7 @@ use common::model::places::{Country, Currency, NewCity, Places};
 use common::routes::{ABS_ADMIN_CITIES, ABS_ADMIN_COUNTRIES, ABS_ADMIN_CURRENCIES, ABS_PLACES};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
 use ui::action::Action;
 use ui::style::{BUTTON, INPUT};
 
@@ -61,7 +62,10 @@ pub fn PlacesPage() -> impl IntoView {
         <h2 class="mt-8 text-xl">"Currencies"</h2>
         <ul class="my-4">
             {move || currencies().into_iter().map(|currency| view! {
-                <li>{format!("{}: 1 euro = {} ({} decimals)", currency.code, currency.per_euro.normalize(), currency.decimals)}</li>
+                <li>{format!(
+                    "{}: 1 euro = {} ({} decimals), price differences from {}",
+                    currency.code, currency.per_euro.normalize(), currency.decimals, currency.min_difference.normalize(),
+                )}</li>
             }).collect_view()}
         </ul>
         <CurrencyForm changes/>
@@ -78,13 +82,15 @@ pub fn PlacesPage() -> impl IntoView {
 
 #[component]
 fn CurrencyForm(changes: Changes) -> impl IntoView {
-    let (currency, decimals, rate) = (text(), text(), text());
+    let (currency, decimals, rate, smallest) = (text(), text(), text(), text());
     let save = move |event: SubmitEvent| {
         event.prevent_default();
         let request = Currency {
             code: code(currency),
             decimals: decimals.get_untracked().trim().parse().unwrap_or(-1),
             per_euro: money::parse(&rate.get_untracked()).unwrap_or_default(),
+            // Refused, rather than taken for zero.
+            min_difference: money::parse(&smallest.get_untracked()).unwrap_or(Decimal::NEGATIVE_ONE),
         };
         changes.run(async move { client::put_empty(ABS_ADMIN_CURRENCIES, &request).await });
     };
@@ -93,6 +99,7 @@ fn CurrencyForm(changes: Changes) -> impl IntoView {
             <label class=LABEL>"Code" <input class=INPUT required maxlength="3" placeholder="XOF" bind:value=currency/></label>
             <label class=LABEL>"Decimals" <input class=INPUT required inputmode="numeric" placeholder="0" bind:value=decimals/></label>
             <label class=LABEL>"One euro is worth" <input class=INPUT required inputmode="decimal" placeholder="655.957" bind:value=rate/></label>
+            <label class=LABEL>"Smallest price difference to pay" <input class=INPUT required inputmode="decimal" placeholder="1000" bind:value=smallest/></label>
             <button class=BUTTON disabled=move || changes.action.pending.get()>"Save the currency"</button>
         </form>
     }

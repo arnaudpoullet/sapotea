@@ -162,6 +162,7 @@ fn Sections(membership: Membership) -> impl IntoView {
     view! {
         <nav class="my-4 flex flex-wrap gap-4">
             {allows(Permission::TeamView).then(|| view! { <A href=base.clone() exact=true attr:class=class>{t!(i18n, common.team)}</A> })}
+            {allows(Permission::ParcelsView).then(|| view! { <A href=format!("{base}/parcels") attr:class=class>{t!(i18n, parcels.title)}</A> })}
             {allows(Permission::SitesView).then(|| view! { <A href=format!("{base}/sites") attr:class=class>{t!(i18n, common.sites)}</A> })}
             {allows(Permission::ZonesView).then(|| view! { <A href=format!("{base}/delivery-zones") attr:class=class>{t!(i18n, common.zones)}</A> })}
             {allows(Permission::RatesView).then(|| view! { <A href=format!("{base}/rates") attr:class=class>{t!(i18n, rates.title)}</A> })}

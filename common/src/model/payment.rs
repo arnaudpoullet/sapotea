@@ -18,6 +18,13 @@ pub struct StartPayment {
     pub locale: Locale,
 }
 
+/// Starts paying for a heavier parcel.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StartDifference {
+    /// Of the page that the customer comes back to.
+    pub locale: Locale,
+}
+
 /// A number to send money to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferAccount {
@@ -102,6 +109,8 @@ pub struct AdminPayment {
     pub reference: String,
     pub customer: String,
     pub status: PaymentStatus,
+    /// For a heavier parcel, and not for the offer.
+    pub is_difference: bool,
     pub total: Decimal,
     pub currency: String,
     pub payer_phone: Option<Phone>,

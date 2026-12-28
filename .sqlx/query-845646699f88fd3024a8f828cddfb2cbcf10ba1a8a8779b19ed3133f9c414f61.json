@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT code, decimals, per_euro, min_difference FROM currencies ORDER BY code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "decimals",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "decimals"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "per_euro",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "per_euro"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "min_difference",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "min_difference"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "845646699f88fd3024a8f828cddfb2cbcf10ba1a8a8779b19ed3133f9c414f61"
+}

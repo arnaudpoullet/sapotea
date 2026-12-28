@@ -1,9 +1,10 @@
 use crate::auth::scheduler::Scheduler;
 use crate::auth::social::Social;
 use crate::email::Mailer;
-use crate::is_local_env;
 use crate::payments::Payments;
+use crate::tracking::Tracking;
 use crate::whatsapp::WhatsApp;
+use crate::{is_local_env, is_test_env};
 use axum_extra::extract::cookie::Key;
 use sqlx::PgPool;
 use std::env;
@@ -27,6 +28,10 @@ pub struct Services {
     pub whatsapp: Option<Arc<WhatsApp>>,
     /// Without it, nobody can pay.
     pub payments: Option<Arc<Payments>>,
+    /// Without it, nobody follows the parcels that shops send, but their links still work.
+    pub tracking: Option<Arc<Tracking>>,
+    /// Whether an admin may pretend that money or a parcel arrived. Never in production.
+    pub is_test: bool,
 }
 
 impl Services {
@@ -48,7 +53,9 @@ impl Services {
             scheduler,
             social: Arc::new(Social::from_env()),
             whatsapp: WhatsApp::from_env().map(Arc::new),
-            payments: Payments::from_env(is_local_env()).map(Arc::new),
+            payments: Payments::from_env(is_test_env()).map(Arc::new),
+            tracking: Tracking::from_env(is_test_env()).map(Arc::new),
+            is_test: is_test_env(),
         }
     }
 }

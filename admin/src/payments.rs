@@ -1,6 +1,7 @@
 //! Money that customers send, and money that we send.
 
 use crate::session::error_text;
+use crate::testing::TestPaymentArea;
 use common::client;
 use common::format::{duration, money};
 use common::model::enums::{PaymentStatus, PayoutKind, PayoutStatus};
@@ -35,7 +36,7 @@ fn payment_status_name(status: PaymentStatus, is_declared: bool) -> &'static str
         PaymentStatus::Declared => "to check",
         PaymentStatus::Accepted => "received",
         PaymentStatus::Refunded => "received, and refunded",
-        PaymentStatus::Cancelled if is_declared => "to check - the offer is gone, so the money will be refunded",
+        PaymentStatus::Cancelled if is_declared => "to check - nothing is left to pay, so the money will be refunded",
         PaymentStatus::Cancelled => "replaced or cancelled",
         PaymentStatus::Rejected => "not found",
     }
@@ -62,7 +63,7 @@ pub fn PaymentsPage() -> impl IntoView {
     let is_empty = move || list.with(|list| list.as_ref().is_some_and(Vec::is_empty));
     view! {
         <h1 class="text-3xl">"Payments"</h1>
-        <p class="my-4 max-w-xl">"Look for each transfer in our mobile money account, then enter exactly what arrived. The exact amount, sent in time, accepts the offer. Anything else is refunded."</p>
+        <p class="my-4 max-w-xl">"Look for each transfer in our mobile money account, then enter exactly what arrived. The exact amount, sent in time, accepts the offer. An extra for a heavier parcel has no time limit. Anything else is refunded."</p>
         <p role="alert">{move || action.error.get().map(error_text)}</p>
         <form class="my-4 flex flex-wrap items-end gap-4" on:submit=submit>
             <label class=LABEL>"Request reference" <input class=INPUT placeholder="SPT-" bind:value=search/></label>
@@ -87,6 +88,7 @@ fn PaymentCard(payment: AdminPayment, action: Action, reload: Callback<()>) -> i
         currency,
         ..
     } = payment;
+    let test_currency = currency.clone();
     let is_received = matches!(status, PaymentStatus::Accepted | PaymentStatus::Refunded);
     let to_check = declared_at.is_some() && matches!(status, PaymentStatus::Declared | PaymentStatus::Cancelled);
     let (amount, paid_at, reference) = (RwSignal::new(String::new()), RwSignal::new(String::new()), RwSignal::new(String::new()));
@@ -125,7 +127,7 @@ fn PaymentCard(payment: AdminPayment, action: Action, reload: Callback<()>) -> i
     };
     view! {
         <li class=CARD>
-            <h2 class="font-bold">{request_link(payment.request_id, payment.reference)} " - " {money(payment.total, &currency)} " - " {payment_status_name(status, declared_at.is_some())}</h2>
+            <h2 class="font-bold">{request_link(payment.request_id, payment.reference)} " - " {payment.is_difference.then_some("extra for a heavier parcel - ")} {money(payment.total, &currency)} " - " {payment_status_name(status, declared_at.is_some())}</h2>
             <p>{payment.customer} {payment.payer_phone.map(|phone| format!(" - paid from {}", phone.as_str()))}</p>
             <p>{match declared_at {
                 Some(at) => format!("Says they paid {} ago", since(at)),
@@ -138,6 +140,7 @@ fn PaymentCard(payment: AdminPayment, action: Action, reload: Callback<()>) -> i
                 // Rarely needed: the customer paid without saying so.
                 (false, false) => view! { <details><summary>"The money arrived anyway"</summary>{form}</details> }.into_any(),
             }}
+            <TestPaymentArea payment_id=id total currency=test_currency done=reload/>
         </li>
     }
 }
@@ -204,6 +207,7 @@ fn PayoutCard(payout: Payout, action: Action, reload: Callback<()>) -> impl Into
     let kind = match payout.kind {
         PayoutKind::Advance => "Advance to a shopper",
         PayoutKind::Refund => "Refund to a customer",
+        PayoutKind::Balance => "Balance to a shopper",
     };
     view! {
         <li class=CARD>

@@ -1,0 +1,177 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.customer_id, r.product, r.quantity, r.status = 'open' AND r.open_until > now() AND u.suspended_at IS NULL\n                      AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND o.status = 'reserved') AS \"open!\", s.country AS origin, c.country AS destination, r.city_id,\n                  r.delivery_mode AS \"delivery_mode: DeliveryMode\", r.pickup_point_id, m.code, m.decimals, m.per_euro, m.min_difference\n           FROM requests r\n           JOIN users u ON u.id = r.customer_id\n           JOIN stores s ON s.id = r.store_id\n           JOIN cities c ON c.id = r.city_id\n           JOIN countries d ON d.code = c.country\n           JOIN currencies m ON m.code = d.currency\n           WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "customer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "customer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "product",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "product"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quantity",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "open!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stores",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "destination",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cities",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "city_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "city_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "delivery_mode: DeliveryMode",
+        "type_info": {
+          "Custom": {
+            "name": "delivery_mode",
+            "kind": {
+              "Enum": [
+                "home",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "delivery_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "pickup_point_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "pickup_point_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "decimals",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "decimals"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "per_euro",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "per_euro"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "min_difference",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "min_difference"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "89dd3abc581c77507d038cb870141e7ab410f4600cd2b819a2613ac1585ada7e"
+}

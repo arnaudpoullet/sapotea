@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET status = $2, status_since = now(), site_id = coalesce($3, site_id) WHERE id = $1 AND status < $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "parcel_status",
+            "kind": {
+              "Enum": [
+                "created",
+                "awaiting_reception",
+                "delivered_to_warehouse",
+                "received"
+              ]
+            }
+          }
+        },
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "31e8ea5ebe2580956a4c175e089d960badb846d2cf518d227bd7d325dbc60547"
+}

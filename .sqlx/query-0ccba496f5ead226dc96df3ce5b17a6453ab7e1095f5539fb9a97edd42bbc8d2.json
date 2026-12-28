@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET status = greatest(status, 'delivered_to_warehouse'), site_id = $2,\n                status_since = CASE WHEN status < 'delivered_to_warehouse' THEN now() ELSE status_since END\n         WHERE id = $1 AND (status < 'delivered_to_warehouse' OR site_id IS DISTINCT FROM $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0ccba496f5ead226dc96df3ce5b17a6453ab7e1095f5539fb9a97edd42bbc8d2"
+}

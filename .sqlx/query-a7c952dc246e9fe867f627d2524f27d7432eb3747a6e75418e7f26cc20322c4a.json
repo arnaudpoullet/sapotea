@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.number AS \"number!\" FROM trackers k JOIN items i ON i.id = k.item_id\n           WHERE k.provider = $1 AND k.status <> 'delivered' AND i.status < 'received' AND k.checked_at <= now() - interval '1 day'\n           GROUP BY k.number ORDER BY min(k.checked_at), k.number LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "tracking_provider",
+            "kind": {
+              "Enum": [
+                "trackingmore",
+                "stub"
+              ]
+            }
+          }
+        },
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a7c952dc246e9fe867f627d2524f27d7432eb3747a6e75418e7f26cc20322c4a"
+}

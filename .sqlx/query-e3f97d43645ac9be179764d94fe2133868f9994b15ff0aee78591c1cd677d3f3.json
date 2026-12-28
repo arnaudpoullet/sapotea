@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM trackers WHERE item_id = $1 RETURNING provider AS \"provider: TrackingProvider\", provider_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider: TrackingProvider",
+        "type_info": {
+          "Custom": {
+            "name": "tracking_provider",
+            "kind": {
+              "Enum": [
+                "trackingmore",
+                "stub"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "provider_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "provider_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "e3f97d43645ac9be179764d94fe2133868f9994b15ff0aee78591c1cd677d3f3"
+}

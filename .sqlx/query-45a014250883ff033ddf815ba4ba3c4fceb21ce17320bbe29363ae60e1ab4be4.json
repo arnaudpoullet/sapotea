@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM price_differences d JOIN requests r ON r.id = d.request_id JOIN users u ON u.id = r.customer_id\n               WHERE d.id = $1 AND d.status = 'due' AND u.suspended_at IS NULL\n           ) AS \"payable!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payable!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "45a014250883ff033ddf815ba4ba3c4fceb21ce17320bbe29363ae60e1ab4be4"
+}

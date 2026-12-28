@@ -23,6 +23,7 @@ fn currency(code: &str, decimals: i16, per_euro: Decimal) -> Currency {
         code: code.into(),
         decimals,
         per_euro,
+        min_difference: if decimals == 0 { dec!(1000) } else { dec!(1.5) },
     }
 }
 
@@ -63,6 +64,16 @@ async fn an_admin_opens_a_new_country() {
         put(&app, ABS_ADMIN_COUNTRIES, &admin, &guinea("sen", "XOF")).await,
         put(&app, ABS_ADMIN_CURRENCIES, &admin, &currency("GNF", 0, dec!(0))).await,
         put(&app, ABS_ADMIN_CURRENCIES, &admin, &currency("EUR", 2, dec!(2))).await,
+        put(
+            &app,
+            ABS_ADMIN_CURRENCIES,
+            &admin,
+            &Currency {
+                min_difference: dec!(0.5),
+                ..currency("GNF", 0, dec!(9500))
+            },
+        )
+        .await,
         // Postgres would round it.
         put(&app, ABS_ADMIN_CURRENCIES, &admin, &currency("GNF", 0, dec!(9500.0000001))).await,
         // Amounts already stored in this currency would change value.

@@ -1,13 +1,14 @@
+use crate::parcels::ParcelSection;
 use crate::session::error_text;
 use common::client;
 use common::format::{duration, money};
-use common::model::enums::{DeliveryMode, OfferStatus, PayoutStatus, RequestStatus, TransportMode};
+use common::model::enums::{DeliveryMode, OfferStatus, ParcelStatus, PayoutStatus, RequestStatus, TransportMode};
 use common::model::error::ErrorCode;
 use common::model::money::parse;
 use common::model::order::{AdminOrder, ItemPrice};
 use common::model::places::EURO;
-use common::model::request::{AdminOffer, AdminRequest, AdminRequestDetail, Destination};
-use common::routes::{ADMIN_MOUNT, abs_admin_request, abs_admin_requests, abs_order_price};
+use common::model::request::{AdminOffer, AdminRequest, AdminRequestDetail, Destination, FlagCount, RequestFlag};
+use common::routes::{ABS_REQUEST_FLAGS, ADMIN_MOUNT, abs_admin_request, abs_admin_requests, abs_order_price};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -32,6 +33,21 @@ fn status_name(status: RequestStatus) -> &'static str {
     }
 }
 
+fn flag_name(flag: RequestFlag) -> &'static str {
+    match flag {
+        RequestFlag::Problem => "Open problem",
+        RequestFlag::Untracked => "Ordered without tracking",
+    }
+}
+
+fn payout_name(status: PayoutStatus) -> &'static str {
+    match status {
+        PayoutStatus::Due => "to send",
+        PayoutStatus::Sent => "sent",
+        PayoutStatus::Cancelled => "cancelled",
+    }
+}
+
 fn offer_status_name(status: OfferStatus) -> &'static str {
     match status {
         OfferStatus::Live => "live",
@@ -44,7 +60,7 @@ fn offer_status_name(status: OfferStatus) -> &'static str {
     }
 }
 
-fn since(at: i64) -> String {
+pub fn since(at: i64) -> String {
     duration(now() - at, "d")
 }
 
@@ -52,22 +68,35 @@ fn since(at: i64) -> String {
 pub fn RequestsPage() -> impl IntoView {
     let action = Action::default();
     let status = RwSignal::new(None::<RequestStatus>);
+    let flag = RwSignal::new(None::<RequestFlag>);
+    let flags = RwSignal::new(None::<Vec<FlagCount>>);
     let page = RwSignal::new(0_i64);
     let list = RwSignal::new(None::<Vec<AdminRequest>>);
     Effect::new(move |_| {
-        let path = abs_admin_requests(status.get(), page.get());
+        let path = abs_admin_requests(status.get(), flag.get(), page.get());
         action.load(async move { client::get(&path).await }, list);
     });
+    Effect::new(move |_| action.load(client::get(ABS_REQUEST_FLAGS), flags));
     let statuses = RequestStatus::iter().map(|status| view! { <option value=status.as_ref().to_owned()>{status_name(status)}</option> });
     let choose = move |value: String| {
         page.set(0);
         status.set(value.parse().ok());
+    };
+    let flag_button = move |FlagCount { flag: name, count }: FlagCount| {
+        let is_on = move || flag.get() == Some(name);
+        let class = move || if is_on() { BUTTON } else { "rounded border border-ink/30 px-4 py-2" };
+        let toggle = move |_| {
+            page.set(0);
+            flag.set((!is_on()).then_some(name));
+        };
+        view! { <button class=class aria-pressed=move || is_on().to_string() on:click=toggle>{flag_name(name)} " (" {count} ")"</button> }
     };
     let row = |request: AdminRequest| {
         view! {
             <li class=CARD>
                 <A href=format!("{ADMIN_MOUNT}/requests/{}", request.id) attr:class=LINK>{request.reference} " - " {request.product}</A>
                 <span>{status_name(request.status)} " for " {since(request.status_since)} " - " {request.live_offers} " live offers"</span>
+                {request.flag.map(|flag| view! { <strong>{flag_name(flag)}</strong> })}
                 <span>{request.customer} " - " {request.store} " to " {request.city}</span>
             </li>
         }
@@ -79,6 +108,7 @@ pub fn RequestsPage() -> impl IntoView {
         <label class="my-4 flex items-center gap-4">"Status"
             <select class=INPUT on:change:target=move |event| choose(event.target().value())><option value="">"All"</option>{statuses.collect_view()}</select>
         </label>
+        <div class="my-4 flex flex-wrap gap-4">{move || flags.get().unwrap_or_default().into_iter().map(flag_button).collect_view()}</div>
         <ul class="flex flex-col gap-4">{move || list.get().unwrap_or_default().into_iter().map(row).collect_view()}</ul>
         <Show when=is_empty><p>"No requests here."</p></Show>
         <div class="my-4 flex gap-4">
@@ -169,26 +199,23 @@ fn OrderSection(request_id: Uuid, order: AdminOrder, action: Action, load: Callb
     };
     let due = order.advance.as_ref().is_some_and(|advance| advance.status == PayoutStatus::Due);
     let left = order.deadline - now();
+    // The advance and the balance no longer change.
+    let is_received = order.parcel.as_ref().is_some_and(|parcel| parcel.status == ParcelStatus::Received);
     view! {
         <h2 class="mt-8 text-xl">"Order"</h2>
         {order.store_reference.is_none().then(|| view! { <p>{if left > 0 { format!("{} left to buy", duration(left, "d")) } else { "Out of time".into() }}</p> })}
         {order.store_reference.map(|reference| view! { <p>"Order number: " {reference}</p> })}
         {order.item_price.map(|price| view! { <p>"Item price found by the shopper: " {money(price, EURO)}</p> })}
         {order.verified_price.map(|price| view! { <p>"Item price that we checked: " {money(price, EURO)}</p> })}
-        {order.advance.map(|advance| {
-            let status = match advance.status {
-                PayoutStatus::Due => "to send",
-                PayoutStatus::Sent => "sent",
-                PayoutStatus::Cancelled => "cancelled",
-            };
-            view! { <p>"Advance: " {money(advance.euros, EURO)} ", " {status}</p> }
-        })}
-        {due.then(|| view! {
+        {order.advance.map(|advance| view! { <p>"Advance: " {money(advance.euros, EURO)} ", " {payout_name(advance.status)}</p> })}
+        {order.balance.map(|balance| view! { <p>"Balance: " {money(balance.euros, EURO)} ", " {payout_name(balance.status)}</p> })}
+        {(due && !is_received).then(|| view! {
             <form class="flex flex-wrap items-end gap-4" on:submit=submit>
                 <label class="flex flex-col gap-1">"Price of one item in the shop, in euros" <input class=INPUT required inputmode="decimal" bind:value=price/></label>
                 <button class=BUTTON disabled=move || action.pending.get()>"Check the price"</button>
             </form>
         })}
+        {order.parcel.map(|parcel| view! { <ParcelSection request_id parcel action load/> })}
     }
 }
 

@@ -62,6 +62,9 @@ pub fn error_text(locale: Locale, code: ErrorCode) -> String {
         | ErrorCode::AlreadyMember
         | ErrorCode::OfferExists
         | ErrorCode::NoCarrier
+        | ErrorCode::NoPrice
+        | ErrorCode::PaymentChecking
+        | ErrorCode::SizeUsed
         | ErrorCode::OfferTooLow
         | ErrorCode::ReferenceUsed
         | ErrorCode::PriceDiffers

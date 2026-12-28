@@ -3,7 +3,7 @@
 
 use super::ledger::{self, Entry};
 use super::{offers, users};
-use crate::model::enums::{LedgerAccount, PaymentProvider, PaymentStatus, RequestStatus};
+use crate::model::enums::{DifferenceStatus, LedgerAccount, PaymentProvider, PaymentStatus, RequestStatus};
 use crate::model::payment::{AdminPayment, OwnPayment};
 use crate::model::phone::Phone;
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -32,17 +32,24 @@ pub async fn lock_active(connection: &mut PgConnection, request_id: Uuid) -> Res
     .await
 }
 
-pub async fn create(executor: impl PgExecutor<'_>, id: Uuid, request_id: Uuid, option_id: Uuid, provider: PaymentProvider) -> Result<(), sqlx::Error> {
+pub async fn create(executor: impl PgExecutor<'_>, id: Uuid, request_id: Uuid, option_id: Uuid, difference_id: Option<Uuid>, provider: PaymentProvider) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO payments (id, request_id, option_id, provider, status) VALUES ($1, $2, $3, $4, 'started')",
+        "INSERT INTO payments (id, request_id, option_id, difference_id, provider, status) VALUES ($1, $2, $3, $4, $5, 'started')",
         id,
         request_id,
         option_id,
+        difference_id,
         provider as PaymentProvider,
     )
     .execute(executor)
     .await?;
     Ok(())
+}
+
+/// What a heavier parcel costs more.
+pub struct OfDifference {
+    pub id: Uuid,
+    pub status: DifferenceStatus,
 }
 
 /// A payment, with what it is for.
@@ -51,6 +58,8 @@ pub struct Payment {
     pub request_id: Uuid,
     pub option_id: Uuid,
     pub offer_id: Uuid,
+    /// Otherwise it is for the offer.
+    pub difference: Option<OfDifference>,
     pub shopper_id: Uuid,
     pub customer_id: Uuid,
     /// The request's.
@@ -98,29 +107,53 @@ pub async fn lock(connection: &mut PgConnection, id: Uuid) -> Result<Option<Paym
         users::lock_standing(&mut *connection, request.customer_id).await?;
         offers::lock_shopper(connection, request.shopper_id).await?;
     }
-    sqlx::query_as!(
-        Payment,
-        r#"SELECT p.id, p.request_id, p.option_id, x.offer_id, o.shopper_id, r.customer_id, r.reference, r.product, r.status AS "request_status: RequestStatus",
+    let row = sqlx::query!(
+        r#"SELECT p.id, p.request_id, p.option_id, x.offer_id, p.difference_id, d.status AS "difference_status?: DifferenceStatus", o.shopper_id, r.customer_id, r.reference, r.product, r.status AS "request_status: RequestStatus",
                   p.status AS "status: PaymentStatus", p.provider AS "provider: PaymentProvider", p.declared_at IS NOT NULL AS "declared!",
-                  x.total, x.total_euros, x.currency, c.decimals, x.per_euro
+                  coalesce(d.amount, x.total) AS "total!", coalesce(d.euros, x.total_euros) AS "total_euros!", x.currency, c.decimals, x.per_euro
            FROM payments p
            JOIN requests r ON r.id = p.request_id
            JOIN offer_options x ON x.id = p.option_id
            JOIN offers o ON o.id = x.offer_id
            JOIN currencies c ON c.code = x.currency
+           LEFT JOIN price_differences d ON d.id = p.difference_id
            WHERE p.id = $1 FOR UPDATE OF p"#,
         id
     )
     .fetch_optional(connection)
-    .await
+    .await?;
+    Ok(row.map(|row| Payment {
+        id: row.id,
+        request_id: row.request_id,
+        option_id: row.option_id,
+        offer_id: row.offer_id,
+        difference: row.difference_id.zip(row.difference_status).map(|(id, status)| OfDifference { id, status }),
+        shopper_id: row.shopper_id,
+        customer_id: row.customer_id,
+        reference: row.reference,
+        product: row.product,
+        request_status: row.request_status,
+        status: row.status,
+        provider: row.provider,
+        declared: row.declared,
+        total: row.total,
+        total_euros: row.total_euros,
+        currency: row.currency,
+        decimals: row.decimals,
+        per_euro: row.per_euro,
+    }))
 }
 
 /// The customer says they paid, perhaps again after an admin found nothing. The offer waits for an
-/// admin, unless it is gone. Call with the payment locked.
+/// admin, unless it is gone. So does a price difference, unless it changed. Call with the payment locked.
 pub async fn declare(connection: &mut PgConnection, payment: &Payment, payer_phone: &Phone) -> Result<(), sqlx::Error> {
     let is_free = lock_active(connection, payment.request_id).await?.is_none_or(|active| active.id == payment.id);
-    let may_wait = is_free && payment.request_status == RequestStatus::Open && matches!(payment.status, PaymentStatus::Started | PaymentStatus::Rejected);
-    let waits = may_wait && offers::reserve(connection, payment.offer_id).await?;
+    let may_wait = is_free && matches!(payment.status, PaymentStatus::Started | PaymentStatus::Rejected);
+    let waits = may_wait
+        && match &payment.difference {
+            Some(difference) => difference.status == DifferenceStatus::Due,
+            None => payment.request_status == RequestStatus::Open && offers::reserve(connection, payment.offer_id).await?,
+        };
     let status = if waits { PaymentStatus::Declared } else { PaymentStatus::Cancelled };
     sqlx::query!(
         "UPDATE payments SET status = $2, declared_at = now(), payer_phone = $3 WHERE id = $1",
@@ -197,13 +230,14 @@ pub async fn receive(connection: &mut PgConnection, payment: &Payment, received:
     Ok(true)
 }
 
-/// Whether this option already got this transaction.
+/// Whether this option, or this price difference, already got this transaction.
 pub async fn has_transaction(executor: impl PgExecutor<'_>, payment: &Payment, reference: &str) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM payments WHERE provider = $1 AND provider_reference = $2 AND option_id = $3) AS "known!""#,
+        r#"SELECT EXISTS (SELECT 1 FROM payments WHERE provider = $1 AND provider_reference = $2 AND option_id = $3 AND difference_id IS NOT DISTINCT FROM $4) AS "known!""#,
         payment.provider as PaymentProvider,
         reference,
         payment.option_id,
+        payment.difference.as_ref().map(|difference| difference.id),
     )
     .fetch_one(executor)
     .await
@@ -213,8 +247,8 @@ pub async fn has_transaction(executor: impl PgExecutor<'_>, payment: &Payment, r
 pub async fn create_extra(executor: impl PgExecutor<'_>, payment: Payment) -> Result<Payment, sqlx::Error> {
     let id = Uuid::new_v4();
     sqlx::query!(
-        "INSERT INTO payments (id, request_id, option_id, provider, status, payer_phone)
-         SELECT $1, request_id, option_id, provider, 'cancelled', payer_phone FROM payments WHERE id = $2",
+        "INSERT INTO payments (id, request_id, option_id, difference_id, provider, status, payer_phone)
+         SELECT $1, request_id, option_id, difference_id, provider, 'cancelled', payer_phone FROM payments WHERE id = $2",
         id,
         payment.id,
     )
@@ -236,7 +270,7 @@ pub async fn cancel_active(connection: &mut PgConnection, request_id: Uuid) -> R
     Ok(())
 }
 
-/// Like `cancel_active`, for every request of a customer who is being suspended. Their offers wait no more.
+/// Like `cancel_active`, for every open request of a customer who is being suspended. Their offers wait no more.
 pub async fn cancel_of_customer(connection: &mut PgConnection, customer_id: Uuid) -> Result<(), sqlx::Error> {
     let requests = sqlx::query_scalar!(
         "UPDATE payments p SET status = 'cancelled' FROM requests r
@@ -257,16 +291,33 @@ pub async fn reject(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx:
     Ok(())
 }
 
-/// The payment that counts, else the last one.
+/// For the offer: the payment that counts, else the last one.
 pub async fn of_request(executor: impl PgExecutor<'_>, request_id: Uuid) -> Result<Option<OwnPayment>, sqlx::Error> {
+    last(executor, request_id, false, false).await
+}
+
+/// Like `of_request`, for the price difference that counts.
+pub async fn of_difference(executor: impl PgExecutor<'_>, request_id: Uuid) -> Result<Option<OwnPayment>, sqlx::Error> {
+    last(executor, request_id, true, false).await
+}
+
+/// Like `of_difference`, for one that a correction cancelled.
+pub async fn of_cancelled_difference(executor: impl PgExecutor<'_>, request_id: Uuid) -> Result<Option<OwnPayment>, sqlx::Error> {
+    last(executor, request_id, true, true).await
+}
+
+async fn last(executor: impl PgExecutor<'_>, request_id: Uuid, of_difference: bool, is_cancelled: bool) -> Result<Option<OwnPayment>, sqlx::Error> {
     sqlx::query_as!(
         OwnPayment,
         r#"SELECT p.id, p.status AS "status: PaymentStatus", p.option_id,
                   p.provider = 'manual' AND (p.status IN ('started', 'rejected') OR (p.status = 'cancelled' AND p.declared_at IS NULL)) AS "declarable!",
                   EXISTS (SELECT 1 FROM payouts o WHERE o.payment_id = p.id AND o.status = 'sent') AS "refund_sent!"
-           FROM payments p WHERE p.request_id = $1
+           FROM payments p LEFT JOIN price_differences d ON d.id = p.difference_id
+           WHERE p.request_id = $1 AND (p.difference_id IS NOT NULL) = $2 AND (d.status IS NOT DISTINCT FROM 'cancelled') = $3
            ORDER BY p.status = 'accepted' DESC, greatest(p.created_at, p.declared_at) DESC, p.id LIMIT 1"#,
-        request_id
+        request_id,
+        of_difference,
+        is_cancelled,
     )
     .fetch_optional(executor)
     .await
@@ -278,9 +329,10 @@ pub async fn for_admin(executor: impl PgExecutor<'_>, search: &str, page: i64, p
     sqlx::query_as!(
         AdminPayment,
         r#"SELECT p.id, p.request_id, r.reference, u.first_name || ' ' || u.last_name AS "customer!", p.status AS "status: PaymentStatus",
-                  x.total, x.currency, p.payer_phone AS "payer_phone: Phone", extract(epoch FROM p.created_at)::bigint AS "created_at!",
+                  p.difference_id IS NOT NULL AS "is_difference!", coalesce(d.amount, x.total) AS "total!", x.currency, p.payer_phone AS "payer_phone: Phone", extract(epoch FROM p.created_at)::bigint AS "created_at!",
                   extract(epoch FROM p.declared_at)::bigint AS declared_at, p.received, p.provider_reference
            FROM payments p JOIN requests r ON r.id = p.request_id JOIN users u ON u.id = r.customer_id JOIN offer_options x ON x.id = p.option_id
+           LEFT JOIN price_differences d ON d.id = p.difference_id
            WHERE position(upper($1) IN r.reference) > 0
            ORDER BY CASE WHEN p.status = 'declared' OR (p.status = 'cancelled' AND p.declared_at IS NOT NULL) THEN p.declared_at END NULLS LAST,
                     p.created_at DESC, p.id

@@ -1,9 +1,10 @@
 use crate::model::enums::{DeliveryMode, OfferStatus, RequestStatus, TransportMode};
 use crate::model::offer::{NewOffer, OfferOption, OwnOffer, ReceivedOffer};
 use crate::model::places::{Currency, EURO};
-use crate::model::pricing::Quote;
+use crate::model::pricing::{Quote, RateCardDetails};
 use crate::model::request::AdminOffer;
 use rust_decimal::Decimal;
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgExecutor};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -32,7 +33,7 @@ pub async fn lock_target(connection: &mut PgConnection, request_id: Uuid) -> Res
     let row = sqlx::query!(
         r#"SELECT r.customer_id, r.product, r.quantity, r.status = 'open' AND r.open_until > now() AND u.suspended_at IS NULL
                       AND NOT EXISTS (SELECT 1 FROM offers o WHERE o.request_id = r.id AND o.status = 'reserved') AS "open!", s.country AS origin, c.country AS destination, r.city_id,
-                  r.delivery_mode AS "delivery_mode: DeliveryMode", r.pickup_point_id, m.code, m.decimals, m.per_euro
+                  r.delivery_mode AS "delivery_mode: DeliveryMode", r.pickup_point_id, m.code, m.decimals, m.per_euro, m.min_difference
            FROM requests r
            JOIN users u ON u.id = r.customer_id
            JOIN stores s ON s.id = r.store_id
@@ -58,6 +59,7 @@ pub async fn lock_target(connection: &mut PgConnection, request_id: Uuid) -> Res
             code: row.code,
             decimals: row.decimals,
             per_euro: row.per_euro,
+            min_difference: row.min_difference,
         },
     }))
 }
@@ -124,6 +126,8 @@ pub struct NewOption<'a> {
     pub mode: TransportMode,
     pub rate_card_id: Uuid,
     pub rate_card_version: i32,
+    /// Kept, because an admin may change the card before the parcel is weighed.
+    pub rate_card: &'a RateCardDetails,
     pub quote: &'a Quote,
     pub total_euros: Decimal,
     pub total: Decimal,
@@ -135,8 +139,8 @@ pub struct NewOption<'a> {
 pub async fn add_option(executor: impl PgExecutor<'_>, offer_id: Uuid, option: &NewOption<'_>) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "INSERT INTO offer_options (id, offer_id, organisation_id, mode, rate_card_id, rate_card_version, rule_position, chargeable_g, base, surcharge,
-                                    total_euros, currency, per_euro, total, lead_days_min, lead_days_max)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+                                    total_euros, currency, per_euro, total, lead_days_min, lead_days_max, rate_card)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
         Uuid::new_v4(),
         offer_id,
         option.organisation_id,
@@ -153,6 +157,7 @@ pub async fn add_option(executor: impl PgExecutor<'_>, offer_id: Uuid, option: &
         option.total,
         option.lead_days_min,
         option.lead_days_max,
+        Json(option.rate_card) as _,
     )
     .execute(executor)
     .await?;
@@ -294,7 +299,7 @@ pub async fn withdraw_all(connection: &mut PgConnection, shopper_id: Uuid) -> Re
     let lost = sqlx::query_as!(
         Lost,
         "UPDATE payments m SET status = 'cancelled' FROM offer_options p, offers o, requests r
-         WHERE p.id = m.option_id AND o.id = p.offer_id AND r.id = m.request_id AND o.shopper_id = $1 AND m.status = 'declared'
+         WHERE p.id = m.option_id AND o.id = p.offer_id AND r.id = m.request_id AND o.shopper_id = $1 AND m.status = 'declared' AND m.difference_id IS NULL
          RETURNING r.id AS request_id, r.customer_id, r.product",
         shopper_id
     )

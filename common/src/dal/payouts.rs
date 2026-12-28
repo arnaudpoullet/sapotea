@@ -2,6 +2,7 @@
 
 use super::ledger::{self, Entry};
 use crate::model::enums::{LedgerAccount, PayoutKind, PayoutStatus};
+use crate::model::offer::share_of;
 use crate::model::payment::{Payout, Recovery};
 use crate::model::phone::Phone;
 use crate::model::places::EURO;
@@ -38,10 +39,11 @@ pub async fn create_advance(executor: impl PgExecutor<'_>, request_id: Uuid, sho
     Ok(())
 }
 
-/// Returns `false` once the advance was sent.
+/// Returns `false` once the advance was sent, or the carrier has checked the parcel.
 pub async fn change_advance(executor: impl PgExecutor<'_>, request_id: Uuid, euros: Decimal) -> Result<bool, sqlx::Error> {
     let result = sqlx::query!(
-        "UPDATE payouts SET amount = $2, euros = $2 WHERE request_id = $1 AND kind = 'advance' AND status = 'due'",
+        "UPDATE payouts SET amount = $2, euros = $2 WHERE request_id = $1 AND kind = 'advance' AND status = 'due'
+           AND NOT EXISTS (SELECT 1 FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = $1 AND i.status = 'received')",
         request_id,
         euros
     )
@@ -56,6 +58,43 @@ pub async fn cancel_advance(executor: impl PgExecutor<'_>, request_id: Uuid) -> 
         .execute(executor)
         .await?;
     Ok(())
+}
+
+/// Gives the shopper the rest, once the carrier has received every item. Call with the request locked.
+/// Returns the amount if it is new, and `None` if nothing is left. Calling it again follows a change of
+/// the advance, until the balance is sent.
+pub async fn release_balance(connection: &mut PgConnection, request_id: Uuid) -> Result<Option<Decimal>, sqlx::Error> {
+    let order = sqlx::query!(
+        r#"SELECT d.shopper_id, o.price, d.commission_bps, a.euros AS advance,
+                  NOT EXISTS (SELECT 1 FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = r.id AND i.status <> 'received')
+                  AND r.status = 'ordered' AS "is_received!"
+           FROM requests r JOIN orders d ON d.request_id = r.id JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id
+           JOIN payouts a ON a.request_id = r.id AND a.kind = 'advance' WHERE r.id = $1"#,
+        request_id
+    )
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some(order) = order.filter(|order| order.is_received) else { return Ok(None) };
+    let euros = order.price - share_of(order.price, order.commission_bps) - order.advance;
+    if euros <= Decimal::ZERO {
+        sqlx::query!("DELETE FROM payouts WHERE request_id = $1 AND kind = 'balance' AND status = 'due'", request_id)
+            .execute(connection)
+            .await?;
+        return Ok(None);
+    }
+    let is_new = sqlx::query_scalar!(
+        r#"INSERT INTO payouts (id, request_id, kind, status, shopper_id, amount, currency, euros) VALUES ($1, $2, 'balance', 'due', $3, $4, $5, $4)
+           ON CONFLICT (request_id) WHERE kind = 'balance' DO UPDATE SET amount = EXCLUDED.amount, euros = EXCLUDED.euros WHERE payouts.status = 'due'
+           RETURNING xmax = 0 AS "is_new!""#,
+        Uuid::new_v4(),
+        request_id,
+        order.shopper_id,
+        euros,
+        EURO,
+    )
+    .fetch_optional(connection)
+    .await?;
+    Ok(is_new.unwrap_or_default().then_some(euros))
 }
 
 pub struct Sent {
@@ -99,6 +138,9 @@ pub async fn set_sent(connection: &mut PgConnection, id: Uuid, amount: Decimal, 
         None => Entry::new(LedgerAccount::Customer, row.euros),
     };
     ledger::record(connection, row.request_id, &[receiver, Entry::new(LedgerAccount::Cash, -row.euros)]).await?;
+    if row.kind == PayoutKind::Advance {
+        release_balance(connection, row.request_id).await?;
+    }
     Ok(Some(Sent {
         request_id: row.request_id,
         kind: row.kind,

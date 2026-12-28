@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO currencies (code, decimals, per_euro, min_difference) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (code) DO UPDATE SET per_euro = EXCLUDED.per_euro, min_difference = EXCLUDED.min_difference WHERE currencies.decimals = EXCLUDED.decimals",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int2",
+        "Numeric",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3929e4d67c08bc8ae0b95181e74ddb92896042e6997c1e5635093c24ddd34938"
+}

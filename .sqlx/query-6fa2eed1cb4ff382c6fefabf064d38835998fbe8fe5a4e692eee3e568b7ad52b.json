@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payments (id, request_id, option_id, difference_id, provider, status, payer_phone)\n         SELECT $1, request_id, option_id, difference_id, provider, 'cancelled', payer_phone FROM payments WHERE id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6fa2eed1cb4ff382c6fefabf064d38835998fbe8fe5a4e692eee3e568b7ad52b"
+}

@@ -1,0 +1,82 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.status AS \"status: PaymentStatus\", p.option_id,\n                  p.provider = 'manual' AND (p.status IN ('started', 'rejected') OR (p.status = 'cancelled' AND p.declared_at IS NULL)) AS \"declarable!\",\n                  EXISTS (SELECT 1 FROM payouts o WHERE o.payment_id = p.id AND o.status = 'sent') AS \"refund_sent!\"\n           FROM payments p LEFT JOIN price_differences d ON d.id = p.difference_id\n           WHERE p.request_id = $1 AND (p.difference_id IS NOT NULL) = $2 AND (d.status IS NOT DISTINCT FROM 'cancelled') = $3\n           ORDER BY p.status = 'accepted' DESC, greatest(p.created_at, p.declared_at) DESC, p.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status: PaymentStatus",
+        "type_info": {
+          "Custom": {
+            "name": "payment_status",
+            "kind": {
+              "Enum": [
+                "started",
+                "declared",
+                "accepted",
+                "refunded",
+                "cancelled",
+                "rejected"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "option_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "option_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "declarable!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "refund_sent!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "6e8295dd62b8ac5aa4c72e3974767b2ab293080fd3e5e8680b5ced9872e056af"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE trackers SET url = $2 WHERE item_id = $1 AND number IS NOT DISTINCT FROM $3 AND carrier IS NOT DISTINCT FROM $4 AND NOT stopped",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "62bdc12f1672f268684b08e7529a6afbdd35ca27a44674600ab9b321b3f0e878"
+}

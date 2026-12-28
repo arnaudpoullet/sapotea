@@ -1,7 +1,8 @@
 use crate::model::enums::{DeliveryMode, RequestStatus};
 use crate::model::phone::Phone;
-use crate::model::request::{Address, AdminRequest, AdminRequestDetail, Destination, NewRequest, OpenRequest, Position, Request, RequestEvent};
+use crate::model::request::{Address, AdminRequest, AdminRequestDetail, Destination, FlagCount, NewRequest, OpenRequest, Position, Request, RequestEvent, RequestFlag};
 use sqlx::{PgConnection, PgExecutor};
+use strum::IntoEnumIterator;
 use uuid::Uuid;
 
 struct Row {
@@ -215,21 +216,45 @@ async fn record(connection: &mut PgConnection, request_id: Uuid, status: Request
 }
 
 /// The longest in their status first. Pages start at 0.
-pub async fn for_admin(executor: impl PgExecutor<'_>, status: Option<RequestStatus>, page: i64, page_size: i64) -> Result<Vec<AdminRequest>, sqlx::Error> {
-    sqlx::query_as!(
-        AdminRequest,
+pub async fn for_admin(executor: impl PgExecutor<'_>, status: Option<RequestStatus>, flag: Option<RequestFlag>, page: i64, page_size: i64) -> Result<Vec<AdminRequest>, sqlx::Error> {
+    let rows = sqlx::query!(
         r#"SELECT r.id, r.reference, r.status AS "status: RequestStatus", extract(epoch FROM r.status_since)::bigint AS "status_since!", r.product,
                   s.name AS store, c.name AS city, u.first_name || ' ' || u.last_name AS "customer!",
-                  (SELECT count(*) FROM offers o WHERE o.request_id = r.id AND o.status = 'live' AND o.expires_at > now()) AS "live_offers!"
+                  (SELECT count(*) FROM offers o WHERE o.request_id = r.id AND o.status = 'live' AND o.expires_at > now()) AS "live_offers!",
+                  f.flag AS "flag?"
            FROM requests r JOIN stores s ON s.id = r.store_id JOIN cities c ON c.id = r.city_id JOIN users u ON u.id = r.customer_id
-           WHERE $1::request_status IS NULL OR r.status = $1
-           ORDER BY r.status_since, r.id LIMIT $2 OFFSET $3"#,
+           LEFT JOIN flagged_requests f ON f.request_id = r.id
+           WHERE ($1::request_status IS NULL OR r.status = $1) AND ($2::text IS NULL OR f.flag = $2)
+           ORDER BY r.status_since, r.id LIMIT $3 OFFSET $4"#,
         status as Option<RequestStatus>,
+        flag.as_ref().map(AsRef::<str>::as_ref),
         page_size,
         page * page_size,
     )
     .fetch_all(executor)
-    .await
+    .await?;
+    let requests = rows.into_iter().map(|row| AdminRequest {
+        id: row.id,
+        reference: row.reference,
+        status: row.status,
+        status_since: row.status_since,
+        product: row.product,
+        store: row.store,
+        city: row.city,
+        customer: row.customer,
+        live_offers: row.live_offers,
+        flag: row.flag.and_then(|flag| flag.parse().ok()),
+    });
+    Ok(requests.collect())
+}
+
+/// How many requests have each flag.
+pub async fn flags(executor: impl PgExecutor<'_>) -> Result<Vec<FlagCount>, sqlx::Error> {
+    let rows = sqlx::query!(r#"SELECT flag AS "flag!", count(*) AS "count!" FROM flagged_requests GROUP BY flag"#)
+        .fetch_all(executor)
+        .await?;
+    let count = |flag: RequestFlag| rows.iter().find(|row| row.flag == flag.as_ref()).map_or(0, |row| row.count);
+    Ok(RequestFlag::iter().map(|flag| FlagCount { flag, count: count(flag) }).collect())
 }
 
 pub async fn detail_for_admin(connection: &mut PgConnection, id: Uuid) -> Result<Option<AdminRequestDetail>, sqlx::Error> {

@@ -50,7 +50,7 @@ async fn a_request_expires_only_after_its_last_offer() {
 
     // Admins see what has waited longest first.
     let open = ask(&app, &market).await;
-    let list = async |status: Option<RequestStatus>| json::<Vec<AdminRequest>>(app.get(&abs_admin_requests(status, 0), Some(admin)).await).await;
+    let list = async |status: Option<RequestStatus>| json::<Vec<AdminRequest>>(app.get(&abs_admin_requests(status, None, 0), Some(admin)).await).await;
     assert_eq!(list(None).await.iter().map(|request| request.id).collect::<Vec<_>>(), [unanswered, answered, open]);
     assert_eq!(list(Some(RequestStatus::Open)).await.iter().map(|request| request.id).collect::<Vec<_>>(), [open]);
     let detail: AdminRequestDetail = json(app.get(&abs_admin_request(answered), Some(admin)).await).await;

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE price_differences SET status = 'paid' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4195aa9394a536dbb2863c83f7a8d9d05a31a4dade91ef054e30cd0f16a90fb4"
+}

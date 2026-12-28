@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payments (id, request_id, option_id, difference_id, provider, status) VALUES ($1, $2, $3, $4, $5, 'started')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "payment_provider",
+            "kind": {
+              "Enum": [
+                "manual",
+                "stub"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2e67b5876937b1163bbfeef030bc8b5769be1cacf724a84207b640c9e5cbbec8"
+}

@@ -52,7 +52,7 @@ The platform has two sides of equal importance:
 | Offer validity | **24 h** for the customer to pay. What counts is when they paid, not when an admin checked it; an offer received just before day 7 keeps its 24 h |
 | Shopper deadline | Confirm availability **and** place the order within **12 h** of the payment's confirmation, entering the store order reference. This one limit covers both, even if the advance is late: the shopper then pays out of pocket, and the orders page and messages say so |
 | Refunds | Always in full. Unavailable item, 12 h missed, or shopper suspended before ordering → the request is refunded and closed, and can be re-submitted in one click. Money that arrives too late, or a wrong amount → refunded, and the customer can pay again. The app creates the refund by itself, and an admin sends the money |
-| Tracking link | Added by the shopper later, when the store ships |
+| Tracking link | Added once by the shopper, with the delivery company, when the store ships. Only an admin can change it later |
 | Returns | None: ordering is at the customer's own risk |
 | Disputes | Flagged on the platform, handled case by case by Sapotea admin |
 | Monitoring | No automatic alerts in the MVP: admin filters requests by state and sorts by time in state |
@@ -99,7 +99,8 @@ No partial payments: the exact amount accepts the offer, and anything else is re
     - an advance that was sent before the request is refunded shows as "to recover" from the shopper. Nothing is recovered automatically;
     - cap: never more than 92% of the shopper's amount, so the balance always covers the 8%. The offer form warns the shopper if their price would lose them money, and shows "you'll receive X now, Y later".
 - **Balance** = shopper's amount − advance − 8%, paid at the **release point**: the first confirmation by someone other than the shopper. With a carrier: when **all items** of the order have passed the carrier's reception check. Shopper self-delivery (later): when the customer collects with the code.
-- **Failed check** → balance withheld until a resolution is found (admin, case by case).
+- **Problem** (wrong or incomplete item, damaged, lost) → the balance is withheld until the carrier checks the parcel again and it is fine. The shopper is told at once, with the carrier's note, because they are the one who can act. The admin sees the problem but has nothing to decide in the app: a problem that is never solved is settled outside it for now.
+- **After the check has passed**, a lost or damaged parcel is the carrier's responsibility: the shopper is told and keeps the balance.
 
 ### Carrier payouts
 
@@ -107,7 +108,11 @@ No partial payments: the exact amount accepts the offer, and anything else is re
 
 ### Other rules
 
-- **Class mismatch:** if the carrier finds a heavier class, the customer pays the difference (quote at reception − quote at offer). The parcel waits until it is paid, with no time limit.
+- **Heavier parcel than announced:** the customer pays the difference (quote at reception − quote at offer, both with the rates of the day of the offer), by the same transfer as an offer. The parcel waits until it is paid, with no time limit.
+    - Below a minimum difference (1,000 XOF, set by an admin for each currency), nobody pays and Sapotea absorbs it.
+    - A lighter parcel gives nothing back.
+    - The shopper's balance does not wait: the item is right, so the check has passed.
+    - Once paid or absorbed, the difference no longer changes.
 - **Split order:** never changes the price.
 
 ### Worked example
@@ -153,11 +158,11 @@ Rules:
 - Moves of items, containers and shippings are kept in history (when, by whom).
 - Status changes cascade down: expedition departed → its shippings → containers → items.
 - The **price belongs to the transport order**, computed from all its items; shippings and containers carry no price.
-- **MVP:** one shipping and one container per order, created automatically.
+- **MVP:** one item, one shipping and one container per order, created automatically. If the store sends several parcels, the carrier accepts the order once everything is there, or reports it as incomplete.
 
 ### Store → carrier leg (inbound tracking)
 
-- At order time the shopper enters the store order reference; when the store ships, the tracking link.
+- At order time the shopper enters the store order reference; when the store ships, the tracking link and the delivery company (Colissimo, DHL…), chosen among those that fit the number or typed. **The shopper enters them once; afterwards only an admin can change them**, including when the store sends another parcel.
 - Two kinds of link, both supported: a **carrier link** (number read from the URL) or a **store-hosted page** (the shopper types the number shown there; the link is kept for the customer).
 - The number is registered with **TrackingMore**, which pushes updates to a Sapotea webhook (signature check, duplicates ignored, daily safety-net poll). TrackingMore is the first provider: switching to another, such as AfterShip, must be easy. WhatsApp to the customer only on meaningful changes.
 - One tracking link per order in the MVP; the model allows several.
@@ -209,7 +214,17 @@ The transport order shows the least advanced status of its items / shippings. Ex
 
 The arrival status is neutral, and its label may show the country. There is no customs status.
 
-**Exceptions** (failed check, class difference to pay, on hold, lost, damaged, not found, wrong code attempts, failed home delivery attempt…): proposed as an **incident flag** next to the status, so the progress bar never goes backwards. To be defined.
+**Problems** are a flag next to the status, so the progress bar never goes backwards. An open one holds the parcel.
+
+| Problem | Reported by | When |
+|---|---|---|
+| Wrong or incomplete item | Carrier | At reception |
+| Damaged | Carrier | Any time |
+| Lost | Carrier or admin | Any time |
+
+- It ends when the carrier checks the parcel again and it is fine.
+- The shopper gets a message with the carrier's note. The customer only sees a neutral line on their request.
+- A price difference to pay also holds the parcel. Failed home deliveries and wrong delivery codes come with the delivery.
 
 ### Delivery code
 
@@ -232,7 +247,7 @@ Carriers must be able to price by **fixed class, real weight or volumetric weigh
 - **RateCard** (carrier, route, mode air | sea, currency, validity)
 - **RateRule** (goods type, weight / size range, method: fixed, real weight, volumetric weight, the higher of the two, or volume; divisor, price per kg, per m³ or flat, minimum, priority)
 - **Surcharge** (fixed, percentage or per kg), including **last-mile surcharges per delivery mode and zone** (home delivery usually costs more than a pickup point)
-- **PriceQuote**: snapshot of inputs (incl. delivery mode and zone), rule used, chargeable weight and result, on every offer and on the transport order at reception. Rate changes never alter past prices.
+- **PriceQuote**: snapshot of inputs (incl. delivery mode and zone), rates, rule used, chargeable weight and result, on every offer and on the transport order at reception. Rate changes never alter past prices, nor the price difference of a parcel received later.
 
 MVP: one rate card for Senbagage, edited by admin.
 
@@ -302,7 +317,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 - Open requests (filters: store, country) with time left
 - Submit an offer, with payout preview and warnings
 - Confirm availability + place order within 12 h (actual store price, order reference) / declare unavailable
-- Add the tracking link when the store ships; see live tracking
+- Add the tracking link and the delivery company, once, when the store ships; see live tracking
 - Payouts: advances, balances (incl. withheld, with reason), commission
 
 ### Carrier back-office (Senbagage)
@@ -325,7 +340,7 @@ Roles to be finalised later. Principle: **permissions underneath, roles on top**
 - Shopper approval and suspension; count of orders without tracking
 - Carriers (active or not, preferred), sites, pickup points (approve or reject suggestions), users and roles, verified phone numbers (release)
 - Payment reconciliation: incoming payments, payouts, refunds, monthly carrier invoices
-- Holds and disputes: notes and resolution (release, partial payout, refund, close)
+- Problems on parcels: see and filter. Later, disputes: notes and resolution (release, partial payout, refund, close)
 - Tracker override (re-enter number, change carrier, stop); delivery code unlock / override
 - Settings: commission %, advance %, price tolerance, open requests per customer, deadlines (7 days / 24 h / 12 h), code length, countries / currencies
 
@@ -347,7 +362,7 @@ Every carrier-owned row carries its `organization_id` (tenant isolation); shared
 2. **Marketplace:** Store, Product, Request (quantity, open_until, status, status_since, on_hold), Offer (expires_at, price quote), AvailabilityConfirmation (actual price, price_verified, order_deadline), StoreOrder (store order reference), Review (later)
 3. **Logistics:** Party, Address (city, district, description, landmarks, GPS pin, phone), CarrierDeliveryZone (carrier, zone / city, delivery mode home or pickup point, lead time, active), TransportOrder (source tag, sender, recipient, **delivery mode: home | pickup point**, destination address or pickup site, transport mode air / sea, price quote, status), Shipping (number, delivery code hash, attempts, assigned courier, status), DeliveryAttempt (shipping, courier, time, result, reason), Container (barcode, weight, dimensions), Item (barcode, weight, dimensions, parcel type, site, status), ReceptionCheck (result: ok, class mismatch, issue; measured weight, notes, photos), Expedition (mode, transporter, AWB / B/L, hubs, dates, status), Label, Tracker (inbound: link, link type, carrier, number, number source, tracking provider and its id), TrackingEvent (on item; source: carrier API, internal scan, container, shipping, expedition, manual), move history
 4. **Pricing:** GoodsType, PackageSize, RateCard, RateRule, Surcharge, PriceQuote
-5. **Money:** LedgerAccount, LedgerEntry (every movement), Payment (what a customer pays: provider, option, amount received, when, transaction reference; status: started, declared, accepted, refunded, cancelled, rejected), Payout (what an admin sends; kind: advance, refund, later balance, carrier; status: due, sent, cancelled, later withheld), Invoice, InvoiceLine
+5. **Money:** LedgerAccount, LedgerEntry (every movement), Payment (what a customer pays: provider, option, amount received, when, transaction reference; status: started, declared, accepted, refunded, cancelled, rejected), Payout (what an admin sends; kind: advance, refund, balance, later carrier; status: due, sent, cancelled, later withheld), Invoice, InvoiceLine
 6. **Issues:** Hold (blocks money), Claim / Dispute (type, evidence, liable party, resolution; no declared value)
 7. **Cross-cutting:** StatusEvent, Notification, Settings, AlertRule (later)
 
@@ -379,8 +394,7 @@ Every carrier-owned row carries its `organization_id` (tenant isolation); shared
 2. **Senbagage's pricing:** method per parcel type, volumetric divisor, minimums, surcharges.
 3. **Shared pickup points:** who runs them, and does the platform pay or invoice them?
 4. **Tracking status to confirm:** *Disponible au point de retrait*.
-5. **Exception statuses / incident flags:** to define.
-6. **Roles:** to finalise.
-7. **Fees check:** confirm the 8% covers Wave / Orange Money / bank fees.
-8. **Senbagage's last mile:** does it offer home delivery, pickup points or both, in which zones, and at what extra cost?
-9. **Shopper teams:** who manages the team while the owner's account is suspended? To decide when the team page is shown.
+5. **Roles:** to finalise.
+6. **Fees check:** confirm the 8% covers Wave / Orange Money / bank fees.
+7. **Senbagage's last mile:** does it offer home delivery, pickup points or both, in which zones, and at what extra cost?
+8. **Shopper teams:** who manages the team while the owner's account is suspended? To decide when the team page is shown.

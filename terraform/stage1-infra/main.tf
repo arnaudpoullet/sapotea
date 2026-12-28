@@ -24,6 +24,8 @@ locals {
     "jwt_secret",
     "ses_access_key_id",
     "ses_secret_access_key",
+    "trackingmore_api_key",
+    "trackingmore_webhook_secret",
     "whatsapp_access_token",
     "whatsapp_app_secret",
     "whatsapp_number",

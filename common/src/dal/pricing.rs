@@ -59,6 +59,22 @@ pub async fn save_goods_type(connection: &mut PgConnection, goods_type: &GoodsTy
     Ok(())
 }
 
+/// Whether this changes dimensions that priced an offer or a parcel. Locks the size, so that no new offer starts using it.
+pub async fn changes_used_size(connection: &mut PgConnection, size: &PackageSize) -> Result<bool, sqlx::Error> {
+    let stored = sqlx::query!("SELECT length_mm, width_mm, height_mm FROM package_sizes WHERE id = $1 FOR UPDATE", size.id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    if stored.is_none_or(|stored| (stored.length_mm, stored.width_mm, stored.height_mm) == (size.length_mm, size.width_mm, size.height_mm)) {
+        return Ok(false);
+    }
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM offers WHERE package_size_id = $1) OR EXISTS (SELECT 1 FROM items WHERE package_size_id = $1) AS "used!""#,
+        size.id
+    )
+    .fetch_one(connection)
+    .await
+}
+
 pub async fn save_package_size(connection: &mut PgConnection, size: &PackageSize) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "INSERT INTO package_sizes (id, length_mm, width_mm, height_mm, max_weight_g, active) VALUES ($1, $2, $3, $4, $5, $6)

@@ -5,6 +5,7 @@ use crate::handlers::carriers::admin_carrier_routes;
 use crate::handlers::health::health_routes;
 use crate::handlers::landing::redirect_to_language;
 use crate::handlers::organisations::{admin_routes, backoffice_routes};
+use crate::handlers::parcels::admin_parcel_routes;
 use crate::handlers::payments::{admin_payment_routes, payment_routes};
 use crate::handlers::phones::admin_phone_routes;
 use crate::handlers::places::{admin_place_routes, place_routes};
@@ -16,6 +17,8 @@ use crate::handlers::sites::admin_site_routes;
 use crate::handlers::social::social_routes;
 use crate::handlers::stores::{admin_store_routes, store_routes};
 use crate::handlers::tasks::task_routes;
+use crate::handlers::testing::admin_testing_routes;
+use crate::handlers::tracking::admin_tracking_routes;
 use crate::handlers::webhooks::webhook_routes;
 use crate::observe::request_context;
 use crate::payments::Payments;
@@ -59,8 +62,11 @@ pub fn build_router(options: LeptosOptions, services: Services) -> Router {
         .merge(admin_store_routes())
         .merge(admin_request_routes())
         .merge(admin_payment_routes())
+        .merge(admin_tracking_routes())
+        .merge(admin_testing_routes())
+        .merge(admin_parcel_routes())
         .layer(from_fn(require_admin));
-    // Only on a developer's machine.
+    // Only in a test environment.
     let stub = match services.payments.as_deref() {
         Some(Payments::Stub(_)) => stub_routes(),
         _ => Router::new(),

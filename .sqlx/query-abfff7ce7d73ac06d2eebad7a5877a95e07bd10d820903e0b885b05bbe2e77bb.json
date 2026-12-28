@@ -1,0 +1,457 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id, r.reference, i.status AS \"status: ParcelStatus\", extract(epoch FROM i.status_since)::bigint AS \"since!\", s.name AS store, s.country,\n                  r.url, r.product, r.variant, r.quantity, c.name AS city, t.delivery_mode AS \"delivery_mode: DeliveryMode\", t.mode AS \"mode: TransportMode\",\n                  o.goods_type_id AS announced_type, o.package_size_id AS announced_size, o.weight_g AS announced_weight,\n                  i.goods_type_id, i.package_size_id, i.weight_g, i.site_id,\n                  k.url AS \"tracking_url?\", k.number AS \"number?\", k.carrier AS \"carrier?\", k.status AS \"inbound?: InboundStatus\", k.provider IS NOT NULL AS \"followed?\",\n                  p.kind AS \"kind?: ProblemKind\", p.note AS \"note?\", extract(epoch FROM p.opened_at)::bigint AS opened_at,\n                  d.status AS \"difference?: DifferenceStatus\", d.euros AS \"euros?\", d.amount AS \"amount?\", d.currency AS \"currency?\"\n           FROM items i JOIN transport_orders t ON t.id = i.transport_order_id JOIN requests r ON r.id = t.request_id\n           JOIN stores s ON s.id = r.store_id JOIN cities c ON c.id = r.city_id\n           JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id\n           LEFT JOIN trackers k ON k.item_id = i.id LEFT JOIN problems p ON p.item_id = i.id AND p.closed_at IS NULL\n           LEFT JOIN price_differences d ON d.request_id = r.id AND d.status <> 'cancelled'\n           WHERE t.organisation_id = $1 AND ($2::uuid[] IS NULL OR i.site_id IS NULL OR i.site_id = ANY ($2)) AND position(upper($3) IN r.reference) > 0\n             AND CASE $4 WHEN 'expected' THEN i.status < 'received' AND p.id IS NULL WHEN 'received' THEN i.status = 'received'\n                         WHEN 'problem' THEN p.id IS NOT NULL ELSE d.status IS NOT DISTINCT FROM 'due' END\n           ORDER BY CASE WHEN $4 <> 'received' THEN i.status_since END, i.status_since DESC, i.id LIMIT $5 OFFSET $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status: ParcelStatus",
+        "type_info": {
+          "Custom": {
+            "name": "parcel_status",
+            "kind": {
+              "Enum": [
+                "created",
+                "awaiting_reception",
+                "delivered_to_warehouse",
+                "received"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "since!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "store",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stores",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "country",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stores",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "product",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "product"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "variant",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "variant"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "quantity",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "city",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cities",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "delivery_mode: DeliveryMode",
+        "type_info": {
+          "Custom": {
+            "name": "delivery_mode",
+            "kind": {
+              "Enum": [
+                "home",
+                "pickup_point"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "transport_orders",
+            "name": "delivery_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "mode: TransportMode",
+        "type_info": {
+          "Custom": {
+            "name": "transport_mode",
+            "kind": {
+              "Enum": [
+                "air",
+                "sea"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "transport_orders",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "announced_type",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "offers",
+            "name": "goods_type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "announced_size",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "offers",
+            "name": "package_size_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "announced_weight",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "offers",
+            "name": "weight_g"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "goods_type_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "goods_type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "package_size_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "package_size_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "weight_g",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "weight_g"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "site_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "site_id"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "tracking_url?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "number?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "carrier?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "carrier"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "inbound?: InboundStatus",
+        "type_info": {
+          "Custom": {
+            "name": "inbound_status",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "moving",
+                "delivered",
+                "problem"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "followed?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 25,
+        "name": "kind?: ProblemKind",
+        "type_info": {
+          "Custom": {
+            "name": "problem_kind",
+            "kind": {
+              "Enum": [
+                "wrong_item",
+                "damaged",
+                "lost"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "problems",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "note?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "problems",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "opened_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 28,
+        "name": "difference?: DifferenceStatus",
+        "type_info": {
+          "Custom": {
+            "name": "difference_status",
+            "kind": {
+              "Enum": [
+                "due",
+                "paid",
+                "absorbed",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "euros?",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "euros"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "amount?",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "currency?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "currency"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "abfff7ce7d73ac06d2eebad7a5877a95e07bd10d820903e0b885b05bbe2e77bb"
+}

@@ -34,7 +34,7 @@
     },
     "payment_missing": {
       "subject": "We can't find your payment for %{product}",
-      "body": "Hello %{name},\n\nWe looked for your payment for: %{product}, and did not find it.\n\nIf you have not paid, you can still do so while the offer is valid. If you did pay, check the number and the amount, then tell us again:\n\n%{link}"
+      "body": "Hello %{name},\n\nWe looked for your payment for: %{product}, and did not find it.\n\nIf you have not paid, your request tells you whether you still can. If you did pay, check the number and the amount, then tell us again:\n\n%{link}"
     },
     "payment_refunded": {
       "subject": "We are returning your payment for %{product}",
@@ -83,6 +83,35 @@
     "shopper_suspended": {
       "subject": "Your shopper account is suspended",
       "body": "Hello %{name},\n\nYour shopper account is suspended: you can no longer make offers. Your own requests do not change.\n\n%{link}"
+    },
+    "parcel_received": {
+      "subject": "%{product} has arrived at the carrier",
+      "body": "Hello %{name},\n\nThe carrier received and checked: %{product}. Everything is fine.\n\nFollow your request here:\n\n%{link}"
+    },
+    "difference_due": {
+      "subject": "An extra amount to pay for %{product}",
+      "body": "Hello %{name},\n\nThe carrier received and checked: %{product}. The parcel costs more to carry than announced, because of its weight, its size or what it holds.\n\nYou have %{amount} left to pay. See how here:\n\n%{link}"
+    },
+    "difference_paid": {
+      "subject": "We received your extra payment for %{product}",
+      "body": "Hello %{name},\n\nWe received the extra amount for: %{product}. You have nothing left to pay.\n\n%{link}"
+    },
+    "parcel_problem": {
+      "subject": "A problem with the parcel for %{product}",
+      "body": "Hello %{name},\n\nThere is a problem with the parcel for: %{product}.\n\n%{problem}: %{note}\n\nSee the order:\n\n%{link}"
+    },
+    "balance_due": {
+      "subject": "%{product} is checked: your balance is coming",
+      "body": "Hello %{name},\n\nThe carrier received and checked: %{product}. We will send you the rest of your money.\n\n%{link}"
+    },
+    "balance_sent": {
+      "subject": "Your balance for %{product} is on its way",
+      "body": "Hello %{name},\n\nWe sent you the rest of your money for: %{product}.\n\n%{link}"
     }
+  },
+  "problems": {
+    "wrong_item": "Wrong or incomplete item",
+    "damaged": "Damaged",
+    "lost": "Lost"
   }
 }

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE trackers SET checked_at = now() WHERE provider = $1 AND number = ANY ($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "tracking_provider",
+            "kind": {
+              "Enum": [
+                "trackingmore",
+                "stub"
+              ]
+            }
+          }
+        },
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68d855feae1d17aad3cb249594d27469b68b40bc9ee965b2bca5c34519a06a17"
+}

@@ -3,12 +3,14 @@
 use super::enums::{DeliveryMode, OfferStatus, RequestStatus};
 use super::offer::OfferOption;
 use super::order::AdminOrder;
+use super::parcel::{CustomerParcel, OwnDifference};
 use super::payment::OwnPayment;
 use super::phone::Phone;
 use super::places::City;
 use super::validation::{is_valid_name, is_valid_text};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use strum::{AsRefStr, EnumIter, EnumString};
 use uuid::Uuid;
 
 const QUANTITIES: std::ops::RangeInclusive<i32> = 1..=99;
@@ -109,6 +111,10 @@ pub struct RequestHistory {
     pub events: Vec<RequestEvent>,
     /// The last one that they say they made.
     pub payment: Option<OwnPayment>,
+    /// Once the goods are bought.
+    pub parcel: Option<CustomerParcel>,
+    /// Not what we pay ourselves.
+    pub difference: Option<OwnDifference>,
 }
 
 /// A request as shoppers see it: nothing that tells who the customer is.
@@ -129,6 +135,23 @@ pub struct OpenRequest {
     pub offered: bool,
 }
 
+/// What an admin may have to look into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum RequestFlag {
+    /// The carrier or an admin reported one that is not solved.
+    Problem,
+    /// The shopper bought the goods, and gave no tracking link. No parcel arrived either.
+    Untracked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlagCount {
+    pub flag: RequestFlag,
+    pub count: i64,
+}
+
 /// A request in the admin's list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminRequest {
@@ -141,6 +164,7 @@ pub struct AdminRequest {
     pub city: String,
     pub customer: String,
     pub live_offers: i64,
+    pub flag: Option<RequestFlag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

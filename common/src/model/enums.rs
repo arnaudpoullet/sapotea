@@ -220,6 +220,8 @@ pub enum PayoutKind {
     Advance,
     /// To a customer.
     Refund,
+    /// To a shopper, once the carrier has checked the parcel.
+    Balance,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
@@ -243,6 +245,84 @@ pub enum LedgerAccount {
     Shopper,
     Carrier,
     Commission,
+}
+
+/// Whose customer a carrier works for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "transport_source", rename_all = "snake_case"))]
+pub enum TransportSource {
+    Sapotea,
+    /// The carrier's own. Later.
+    Direct,
+}
+
+/// How far a parcel is, in order. It never goes back: a problem is a flag beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "parcel_status", rename_all = "snake_case"))]
+pub enum ParcelStatus {
+    /// The shopper bought the goods.
+    Created,
+    /// The store has sent it.
+    AwaitingReception,
+    /// It arrived, and nobody has checked it.
+    DeliveredToWarehouse,
+    /// The carrier checked it.
+    Received,
+}
+
+/// What is wrong with a parcel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "problem_kind", rename_all = "snake_case"))]
+pub enum ProblemKind {
+    /// Or incomplete.
+    WrongItem,
+    Damaged,
+    Lost,
+}
+
+/// Who follows parcels from the store to the carrier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "tracking_provider", rename_all = "snake_case"))]
+pub enum TrackingProvider {
+    Trackingmore,
+    /// Pretends to be one, on a developer's machine.
+    Stub,
+}
+
+/// What the store's carrier says, whoever tells us.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "inbound_status", rename_all = "snake_case"))]
+pub enum InboundStatus {
+    /// Nothing yet.
+    Waiting,
+    Moving,
+    Delivered,
+    /// Not delivered, sent back, or no news for long.
+    Problem,
+}
+
+/// What becomes of the price that a heavier parcel adds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRefStr, EnumString, EnumIter)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "server", derive(sqlx::Type), sqlx(type_name = "difference_status", rename_all = "snake_case"))]
+pub enum DifferenceStatus {
+    Due,
+    Paid,
+    /// Too small for a transfer: Sapotea pays it.
+    Absorbed,
+    /// The carrier corrected the weight.
+    Cancelled,
 }
 
 impl SocialProvider {

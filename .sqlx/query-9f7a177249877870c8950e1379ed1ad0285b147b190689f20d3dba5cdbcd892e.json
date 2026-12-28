@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT flag AS \"flag!\", count(*) AS \"count!\" FROM flagged_requests GROUP BY flag",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "flag!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "flagged_requests",
+            "name": "flag"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "9f7a177249877870c8950e1379ed1ad0285b147b190689f20d3dba5cdbcd892e"
+}

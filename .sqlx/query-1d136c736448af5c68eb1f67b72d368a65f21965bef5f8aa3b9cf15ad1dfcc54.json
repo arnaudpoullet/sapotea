@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payouts (id, request_id, kind, status, shopper_id, amount, currency, euros) VALUES ($1, $2, 'balance', 'due', $3, $4, $5, $4)\n           ON CONFLICT (request_id) WHERE kind = 'balance' DO UPDATE SET amount = EXCLUDED.amount, euros = EXCLUDED.euros WHERE payouts.status = 'due'\n           RETURNING xmax = 0 AS \"is_new!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_new!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Numeric",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1d136c736448af5c68eb1f67b72d368a65f21965bef5f8aa3b9cf15ad1dfcc54"
+}

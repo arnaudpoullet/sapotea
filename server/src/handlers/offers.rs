@@ -103,6 +103,7 @@ async fn add_options(connection: &mut PgConnection, offer_id: Uuid, target: &Tar
                 mode,
                 rate_card_id: card.id,
                 rate_card_version: card.version,
+                rate_card: &card.details,
                 quote: &quote,
                 total_euros,
                 total: target.currency.from_euros(total_euros),

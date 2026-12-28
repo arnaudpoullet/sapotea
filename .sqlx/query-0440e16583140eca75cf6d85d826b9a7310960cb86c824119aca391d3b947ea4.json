@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE trackers SET provider = $2, provider_id = $3, checked_at = now() WHERE id = $1 AND provider IS NULL AND NOT stopped",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "tracking_provider",
+            "kind": {
+              "Enum": [
+                "trackingmore",
+                "stub"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0440e16583140eca75cf6d85d826b9a7310960cb86c824119aca391d3b947ea4"
+}

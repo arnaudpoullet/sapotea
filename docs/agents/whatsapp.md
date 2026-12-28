@@ -25,7 +25,7 @@ We use Meta's WhatsApp Cloud API. It verifies phone numbers, sends notifications
 - A message that Meta accepted but never reports on is not sent again by email.
 - Account emails, such as a password reset, never go to WhatsApp.
 
-Each template needs Meta's approval, in French (`fr`) and English (`en`), in the category "Utility". The name is the one in `notifications.rs`, `{{1}}` is the product, and `{{2}}` the shopper's time to buy, in hours:
+Each template needs Meta's approval, in French (`fr`) and English (`en`), in the category "Utility". The name is the one in `notifications.rs`, and `{{1}}` is the product. `{{2}}` is the shopper's time to buy, in hours, for `offer_accepted`, the amount for `difference_due`, and the kind of problem for `parcel_problem`, whose `{{3}}` is the carrier's note:
 
 | Name | French | English |
 |---|---|---|
@@ -40,6 +40,12 @@ Each template needs Meta's approval, in French (`fr`) and English (`en`), in the
 | `offer_accepted` | Le client a payé votre offre pour : {{1}}. Vous avez {{2}} heures pour confirmer, acheter et entrer le numéro de commande sur Sapotea, même si votre avance tarde. | The customer paid your offer for: {{1}}. You have {{2}} hours to confirm, buy and enter the order number on Sapotea, even if your advance is late. |
 | `order_lost` | La commande pour : {{1}} est annulée et le client est remboursé. N'achetez rien. | The order for: {{1}} is cancelled and the customer is refunded. Don't buy anything. |
 | `advance_sent` | Votre avance pour : {{1}} est envoyée. Entrez le numéro de commande à temps sur Sapotea. | Your advance for: {{1}} is sent. Enter the order number in time on Sapotea. |
+| `parcel_received` | Le transporteur a reçu et vérifié : {{1}}. Tout va bien. Suivez votre demande sur Sapotea. | The carrier received and checked: {{1}}. Everything is fine. Follow your request on Sapotea. |
+| `difference_due` | Le transporteur a reçu : {{1}}. Le transport coûte plus cher que prévu : il vous reste {{2}} à payer. Voyez comment sur Sapotea. | The carrier received: {{1}}. It costs more to carry than announced: you have {{2}} left to pay. See how on Sapotea. |
+| `difference_paid` | Nous avons reçu votre supplément pour : {{1}}. Vous n'avez plus rien à payer. | We received your extra payment for: {{1}}. You have nothing left to pay. |
+| `parcel_problem` | Il y a un problème avec le colis pour : {{1}}. Raison : {{2}}. Le transporteur précise : {{3}}. Voyez la commande sur Sapotea. | There is a problem with the parcel for: {{1}}. Reason: {{2}}. The carrier says: {{3}}. See the order on Sapotea. |
+| `balance_due` | Le transporteur a vérifié : {{1}}. Nous allons vous envoyer le reste de votre argent. | The carrier checked: {{1}}. We will send you the rest of your money. |
+| `balance_sent` | Le reste de votre argent pour : {{1}} est envoyé. | The rest of your money for: {{1}} is sent. |
 | `request_expired` | Votre demande a expiré : {{1}}. Vous pouvez la renvoyer depuis « Mes demandes » sur Sapotea. | Your request has expired: {{1}}. You can send it again from "My requests" on Sapotea. |
 | `shopper_approved` | Votre candidature d'acheteur est acceptée. Vous pouvez faire des offres sur Sapotea. | Your application as a shopper is accepted. You can make offers on Sapotea. |
 | `shopper_rejected` | Nous n'avons pas retenu votre candidature d'acheteur. Vous pouvez la compléter et la renvoyer sur Sapotea. | We did not accept your application as a shopper. You can complete it and send it again on Sapotea. |

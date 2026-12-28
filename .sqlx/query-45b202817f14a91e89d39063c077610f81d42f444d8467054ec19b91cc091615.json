@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO transport_orders (id, source, request_id, organisation_id, mode, delivery_mode)\n         SELECT $1, 'sapotea', r.id, x.organisation_id, x.mode, r.delivery_mode\n         FROM requests r JOIN offer_options x ON x.id = r.accepted_option_id WHERE r.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "45b202817f14a91e89d39063c077610f81d42f444d8467054ec19b91cc091615"
+}

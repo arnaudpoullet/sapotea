@@ -29,13 +29,20 @@ impl Store {
 
     /// Whether a link leads to this shop. A shopper will open it, so nothing doubtful passes.
     pub fn sells(&self, url: &str) -> bool {
-        let Some(rest) = url.strip_prefix("https://") else {
-            return false;
-        };
-        let host = rest.split(['/', '?', '#']).next().unwrap_or_default().to_ascii_lowercase();
-        let is_ours = host == self.domain || host.strip_suffix(&self.domain).is_some_and(|start| start.ends_with('.'));
-        is_ours && is_host(&host) && url.len() <= MAX_URL_BYTES && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+        link_host(url).is_some_and(|host| belongs_to(&host, &self.domain))
     }
+}
+
+/// The host of a link that is safe to show and to open, in lowercase.
+pub fn link_host(url: &str) -> Option<String> {
+    let host = url.strip_prefix("https://")?.split(['/', '?', '#']).next()?.to_ascii_lowercase();
+    let is_safe = is_host(&host) && url.len() <= MAX_URL_BYTES && !url.chars().any(|c| c.is_whitespace() || c.is_control());
+    is_safe.then_some(host)
+}
+
+/// Whether a host is this domain, or a subdomain.
+pub fn belongs_to(host: &str, domain: &str) -> bool {
+    host.strip_suffix(domain).is_some_and(|start| start.is_empty() || start.ends_with('.'))
 }
 
 #[cfg(test)]

@@ -1,4 +1,6 @@
-use crate::model::enums::{DeliveryMode, Locale, PaymentProvider, PayoutStatus, RequestStatus, SocialProvider};
+use crate::model::enums::{DeliveryMode, Locale, PaymentProvider, PayoutStatus, RequestStatus, SocialProvider, TrackingProvider};
+use crate::model::parcel::ParcelView;
+use crate::model::request::RequestFlag;
 use const_format::concatcp;
 use uuid::Uuid;
 
@@ -54,6 +56,7 @@ pub const PATH_REQUEST_RESUBMISSION: &str = "/requests/{request_id}/resubmission
 
 pub const PATH_REQUEST_OFFERS: &str = "/requests/{request_id}/offers";
 /// Paying an offer accepts it.
+pub const PATH_DIFFERENCE_PAYMENTS: &str = "/requests/{request_id}/difference/payments";
 pub const PATH_REQUEST_PAYMENTS: &str = "/requests/{request_id}/payments";
 pub const PATH_PAYMENT_DECLARATION: &str = "/requests/{request_id}/payments/{payment_id}/declaration";
 
@@ -90,12 +93,14 @@ pub const PATH_ME: &str = "/me";
 pub const WEBHOOKS_BASE: &str = "/webhooks";
 pub const PATH_WHATSAPP: &str = "/whatsapp";
 pub const PATH_PAYMENT_WEBHOOK: &str = "/payments/{provider}";
+pub const PATH_TRACKING_WEBHOOK: &str = "/tracking/{provider}";
 /// Plays the provider's page, on a developer's machine.
 pub const PATH_STUB_CHECKOUT: &str = "/stub-checkout/{payment_id}";
 /// Called by Cloud Scheduler
 pub const TASKS_BASE: &str = "/tasks";
 pub const PATH_SEND_EMAILS: &str = "/send-emails";
 pub const PATH_EXPIRE_REQUESTS: &str = "/expire-requests";
+pub const PATH_UPDATE_TRACKING: &str = "/update-tracking";
 
 /// Back-office
 pub const PATH_ACCEPT_INVITATION: &str = "/invitations/{invitation_id}/accept";
@@ -117,6 +122,15 @@ pub const PATH_DELIVERY_ZONE: &str = "/delivery-zones/{city_id}/{mode}";
 /// Nested in an organisation. Admins use `PATH_ADMIN_RATE_CARDS`.
 pub const PATH_RATE_CARDS: &str = "/rate-cards";
 
+/// Nested in a shopper organisation.
+pub const PATH_ORDER_TRACKING: &str = "/orders/{request_id}/tracking";
+
+/// Nested in a carrier.
+pub const PATH_PARCELS: &str = "/parcels";
+pub const PATH_PARCEL_ARRIVAL: &str = "/parcels/{item_id}/arrival";
+pub const PATH_PARCEL_CHECK: &str = "/parcels/{item_id}/check";
+pub const PATH_PARCEL_PROBLEM: &str = "/parcels/{item_id}/problem";
+
 /// Admin
 pub const PATH_ADMIN_RATE_CARDS: &str = "/organisations/{organisation_id}/rate-cards";
 pub const PATH_ADMIN_RATE_CARD: &str = "/organisations/{organisation_id}/rate-cards/{rate_card_id}";
@@ -126,6 +140,16 @@ pub const PATH_PAYMENTS: &str = "/payments";
 pub const PATH_PAYMENT_RECEIPT: &str = "/payments/{payment_id}/receipt";
 pub const PATH_PAYMENT_REJECTION: &str = "/payments/{payment_id}/rejection";
 pub const PATH_ORDER_PRICE: &str = "/orders/{request_id}/price";
+pub const PATH_REQUEST_FLAGS: &str = "/request-flags";
+pub const PATH_REQUEST_TRACKING: &str = "/requests/{request_id}/tracking";
+/// Which delivery companies may carry a number. It is in the body, because URLs are logged. Also nested in a
+/// shopper organisation.
+pub const PATH_TRACKING_CARRIERS: &str = "/tracking-carriers";
+/// Pretending that something happened, in a test environment only.
+pub const PATH_TESTING: &str = "/testing";
+pub const PATH_TEST_PAYMENT: &str = "/testing/payments/{payment_id}";
+pub const PATH_TEST_TRACKING: &str = "/testing/requests/{request_id}/tracking";
+pub const PATH_REQUEST_LOSS: &str = "/requests/{request_id}/loss";
 pub const PATH_PAYOUTS: &str = "/payouts";
 pub const PATH_PAYOUT_SENT: &str = "/payouts/{payout_id}/sent";
 /// Advances that shoppers have to give back.
@@ -187,6 +211,10 @@ pub const ABS_WHATSAPP_WEBHOOK: &str = concatcp!(API_BASE, WEBHOOKS_BASE, PATH_W
 pub const ABS_BACKOFFICE_ME: &str = concatcp!(API_BASE, BACKOFFICE_BASE, PATH_ME);
 pub const ABS_ADMIN_ME: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_ME);
 pub const ABS_SEND_EMAILS: &str = concatcp!(API_BASE, TASKS_BASE, PATH_SEND_EMAILS);
+pub const ABS_UPDATE_TRACKING: &str = concatcp!(API_BASE, TASKS_BASE, PATH_UPDATE_TRACKING);
+pub const ABS_REQUEST_FLAGS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_REQUEST_FLAGS);
+pub const ABS_TESTING: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_TESTING);
+pub const ABS_TRACKING_CARRIERS: &str = concatcp!(API_BASE, ADMIN_BASE, PATH_TRACKING_CARRIERS);
 pub const ABS_HEALTH: &str = concatcp!(API_BASE, PATH_HEALTH);
 
 /// Where the server mounts each SPA. Must match `public_url` in its Trunk.toml.
@@ -295,12 +323,62 @@ pub fn abs_request_payments(request_id: Uuid) -> String {
     fill("", "", PATH_REQUEST_PAYMENTS, &[request_id])
 }
 
+pub fn abs_difference_payments(request_id: Uuid) -> String {
+    fill("", "", PATH_DIFFERENCE_PAYMENTS, &[request_id])
+}
+
 pub fn abs_payment_declaration(request_id: Uuid, payment_id: Uuid) -> String {
     fill("", "", PATH_PAYMENT_DECLARATION, &[request_id, payment_id])
 }
 
 pub fn abs_payment_webhook(provider: PaymentProvider) -> String {
     format!("{API_BASE}{WEBHOOKS_BASE}{}", PATH_PAYMENT_WEBHOOK.replace("{provider}", provider.as_ref()))
+}
+
+pub fn abs_tracking_webhook(provider: TrackingProvider) -> String {
+    format!("{API_BASE}{WEBHOOKS_BASE}{}", PATH_TRACKING_WEBHOOK.replace("{provider}", provider.as_ref()))
+}
+
+pub fn abs_order_tracking(organisation_id: Uuid, request_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_ORDER_TRACKING, &[organisation_id, request_id])
+}
+
+pub fn abs_shopper_tracking_carriers(organisation_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_TRACKING_CARRIERS, &[organisation_id])
+}
+
+pub fn abs_test_payment(payment_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_TEST_PAYMENT, &[payment_id])
+}
+
+pub fn abs_test_tracking(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_TEST_TRACKING, &[request_id])
+}
+
+pub fn abs_request_tracking(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST_TRACKING, &[request_id])
+}
+
+pub fn abs_request_loss(request_id: Uuid) -> String {
+    fill(ADMIN_BASE, "", PATH_REQUEST_LOSS, &[request_id])
+}
+
+/// `search` is a part of the request's reference.
+pub fn abs_parcels(organisation_id: Uuid, view: ParcelView, search: &str, page: i64) -> String {
+    let path = fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_PARCELS, &[organisation_id]);
+    format!("{path}?view={}&page={page}&search={}", view.as_ref(), reference_part(search))
+}
+
+pub fn abs_parcel_arrival(organisation_id: Uuid, item_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_PARCEL_ARRIVAL, &[organisation_id, item_id])
+}
+
+pub fn abs_parcel_check(organisation_id: Uuid, item_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_PARCEL_CHECK, &[organisation_id, item_id])
+}
+
+pub fn abs_parcel_problem(organisation_id: Uuid, item_id: Uuid) -> String {
+    fill(BACKOFFICE_BASE, PATH_ORGANISATION, PATH_PARCEL_PROBLEM, &[organisation_id, item_id])
 }
 
 pub fn abs_stub_checkout(payment_id: Uuid) -> String {
@@ -325,8 +403,12 @@ pub fn abs_order_purchase(organisation_id: Uuid, request_id: Uuid) -> String {
 
 /// Pages start at 0. `search` is a part of a request's reference: letters, digits and dashes.
 pub fn abs_admin_payments(search: &str, page: i64) -> String {
-    let search: String = search.chars().filter(|letter| letter.is_ascii_alphanumeric() || *letter == '-').collect();
-    format!("{ABS_ADMIN_PAYMENTS}?page={page}&search={search}")
+    format!("{ABS_ADMIN_PAYMENTS}?page={page}&search={}", reference_part(search))
+}
+
+/// The characters that a reference can hold, which are safe in a URL.
+fn reference_part(search: &str) -> String {
+    search.chars().filter(|letter| letter.is_ascii_alphanumeric() || *letter == '-').collect()
 }
 
 pub fn abs_payment_receipt(payment_id: Uuid) -> String {
@@ -380,9 +462,10 @@ pub fn abs_admin_request(request_id: Uuid) -> String {
 }
 
 /// Pages start at 0.
-pub fn abs_admin_requests(status: Option<RequestStatus>, page: i64) -> String {
+pub fn abs_admin_requests(status: Option<RequestStatus>, flag: Option<RequestFlag>, page: i64) -> String {
     let status = status.map(|status| format!("&status={}", status.as_ref())).unwrap_or_default();
-    format!("{ABS_ADMIN_REQUESTS}?page={page}{status}")
+    let flag = flag.map(|flag| format!("&flag={}", flag.as_ref())).unwrap_or_default();
+    format!("{ABS_ADMIN_REQUESTS}?page={page}{status}{flag}")
 }
 
 pub fn abs_shopper_status(organisation_id: Uuid) -> String {

@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT k.provider AS \"provider: TrackingProvider\", k.provider_id\n           FROM trackers k JOIN items i ON i.id = k.item_id JOIN transport_orders t ON t.id = i.transport_order_id\n           WHERE t.request_id = $1 ORDER BY i.created_at, i.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider: TrackingProvider",
+        "type_info": {
+          "Custom": {
+            "name": "tracking_provider",
+            "kind": {
+              "Enum": [
+                "trackingmore",
+                "stub"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "provider_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "provider_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "b54428b13422716a7e587971335395d19fe96d3a59c2b481f6de634e5eed078d"
+}

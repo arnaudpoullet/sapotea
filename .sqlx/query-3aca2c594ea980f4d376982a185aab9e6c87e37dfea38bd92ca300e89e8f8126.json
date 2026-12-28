@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE price_differences SET status = 'cancelled' WHERE request_id = $1 AND status = 'due'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3aca2c594ea980f4d376982a185aab9e6c87e37dfea38bd92ca300e89e8f8126"
+}

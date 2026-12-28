@@ -14,6 +14,9 @@ pub enum Permission {
     ZonesView,
     ZonesManage,
     RatesView,
+    ParcelsView,
+    /// Receiving parcels, checking them, and reporting problems.
+    ParcelsCheck,
     /// Finding requests, and making or withdrawing offers.
     OffersManage,
 }
@@ -32,9 +35,9 @@ impl OrganisationRole {
         use Permission::*;
         match (kind, self) {
             (OrganisationKind::Carrier, Self::Owner) => permission != OffersManage,
-            (OrganisationKind::Carrier, Self::Operations) => matches!(permission, TeamView | SitesView | ZonesView | ZonesManage),
-            (OrganisationKind::Carrier, Self::Finance) => matches!(permission, TeamView | SitesView | ZonesView | RatesView),
-            (OrganisationKind::Carrier, Self::Support) => matches!(permission, TeamView | SitesView | ZonesView),
+            (OrganisationKind::Carrier, Self::Operations) => matches!(permission, TeamView | SitesView | ZonesView | ZonesManage | ParcelsView | ParcelsCheck),
+            (OrganisationKind::Carrier, Self::Finance) => matches!(permission, TeamView | SitesView | ZonesView | RatesView | ParcelsView),
+            (OrganisationKind::Carrier, Self::Support) => matches!(permission, TeamView | SitesView | ZonesView | ParcelsView),
             (OrganisationKind::Carrier, Self::PickupPoint | Self::Courier) => matches!(permission, SitesView),
             (OrganisationKind::Shopper, Self::Owner) => matches!(permission, TeamView | TeamManage | OffersManage),
             (OrganisationKind::Shopper, Self::Associate) => matches!(permission, TeamView | OffersManage),
@@ -95,14 +98,14 @@ mod tests {
 
     #[test]
     fn roles_grant_only_their_permissions() {
-        let all = [TeamView, TeamManage, SitesView, SitesManage, ZonesView, ZonesManage, RatesView, OffersManage];
+        let all = [TeamView, TeamManage, SitesView, SitesManage, ZonesView, ZonesManage, RatesView, ParcelsView, ParcelsCheck, OffersManage];
         for role in OrganisationRole::iter() {
             let granted = |kind| all.into_iter().filter(|permission| role.allows(kind, *permission)).collect::<Vec<_>>();
             let (carrier, shopper) = match role {
-                OrganisationRole::Owner => (all[..7].to_vec(), vec![TeamView, TeamManage, OffersManage]),
-                OrganisationRole::Operations => (vec![TeamView, SitesView, ZonesView, ZonesManage], vec![]),
-                OrganisationRole::Finance => (vec![TeamView, SitesView, ZonesView, RatesView], vec![]),
-                OrganisationRole::Support => (vec![TeamView, SitesView, ZonesView], vec![]),
+                OrganisationRole::Owner => (all[..9].to_vec(), vec![TeamView, TeamManage, OffersManage]),
+                OrganisationRole::Operations => (vec![TeamView, SitesView, ZonesView, ZonesManage, ParcelsView, ParcelsCheck], vec![]),
+                OrganisationRole::Finance => (vec![TeamView, SitesView, ZonesView, RatesView, ParcelsView], vec![]),
+                OrganisationRole::Support => (vec![TeamView, SitesView, ZonesView, ParcelsView], vec![]),
                 OrganisationRole::PickupPoint | OrganisationRole::Courier => (vec![SitesView], vec![]),
                 OrganisationRole::Associate => (vec![], vec![TeamView, OffersManage]),
             };

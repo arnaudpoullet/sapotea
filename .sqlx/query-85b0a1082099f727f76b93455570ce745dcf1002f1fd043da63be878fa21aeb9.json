@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM payouts WHERE request_id = $1 AND kind = 'balance' AND status = 'due'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85b0a1082099f727f76b93455570ce745dcf1002f1fd043da63be878fa21aeb9"
+}

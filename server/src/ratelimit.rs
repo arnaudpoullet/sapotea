@@ -7,6 +7,7 @@ use common::model::error::ErrorCode;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use std::net::IpAddr;
+use uuid::Uuid;
 
 #[derive(Clone, Copy)]
 struct Limit {
@@ -45,6 +46,13 @@ const FORWARDS_PER_SENDER: Limit = Limit {
     window_secs: HOUR,
 };
 
+/// Each suggestion calls the tracking provider.
+const TRACKING_CARRIERS_PER_SHOPPER: Limit = Limit {
+    bucket: "tracking-carriers",
+    max: 60,
+    window_secs: HOUR,
+};
+
 /// Call before checking a password.
 pub async fn check_login(services: &Services, headers: &HeaderMap, email: &str) -> Result<(), ApiError> {
     if let Some(ip) = client_ip(headers) {
@@ -73,6 +81,11 @@ pub async fn check_mail(services: &Services, headers: &HeaderMap, email: &str) -
 /// Whether to forward one more message from this sender to support.
 pub async fn allows_forwarding(services: &Services, sender: &str) -> Result<bool, ApiError> {
     Ok(hit(services, FORWARDS_PER_SENDER, sender).await? <= FORWARDS_PER_SENDER.max)
+}
+
+/// Call before asking the tracking provider which companies may carry a number.
+pub async fn check_tracking_carriers(services: &Services, shopper_id: Uuid) -> Result<(), ApiError> {
+    count(services, TRACKING_CARRIERS_PER_SHOPPER, &shopper_id.to_string()).await
 }
 
 async fn count(services: &Services, limit: Limit, key: &str) -> Result<(), ApiError> {

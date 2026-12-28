@@ -1,0 +1,161 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.request_id AS \"request_id!\", i.status AS \"status: ParcelStatus\", k.url AS \"url?\", k.number AS \"number?\", k.carrier AS \"carrier?\",\n                  k.status AS \"inbound?: InboundStatus\", k.provider IS NOT NULL AS \"followed?\",\n                  p.kind AS \"kind?: ProblemKind\", p.note AS \"note?\", extract(epoch FROM p.opened_at)::bigint AS opened_at\n           FROM items i JOIN transport_orders t ON t.id = i.transport_order_id JOIN orders d ON d.request_id = t.request_id\n           LEFT JOIN trackers k ON k.item_id = i.id LEFT JOIN problems p ON p.item_id = i.id AND p.closed_at IS NULL\n           WHERE d.shopper_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "request_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "transport_orders",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status: ParcelStatus",
+        "type_info": {
+          "Custom": {
+            "name": "parcel_status",
+            "kind": {
+              "Enum": [
+                "created",
+                "awaiting_reception",
+                "delivered_to_warehouse",
+                "received"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "url?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "number?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "carrier?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "carrier"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "inbound?: InboundStatus",
+        "type_info": {
+          "Custom": {
+            "name": "inbound_status",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "moving",
+                "delivered",
+                "problem"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "followed?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "kind?: ProblemKind",
+        "type_info": {
+          "Custom": {
+            "name": "problem_kind",
+            "kind": {
+              "Enum": [
+                "wrong_item",
+                "damaged",
+                "lost"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "problems",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "note?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "problems",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "opened_at",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "f41bc45348d22f58be6adbb0c1baf62a33f13b56dcd0239b76f57fdf5f9b318c"
+}

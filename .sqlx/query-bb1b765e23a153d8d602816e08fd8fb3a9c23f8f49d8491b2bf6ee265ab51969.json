@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.status AS \"status: DifferenceStatus\", d.euros, d.amount, d.currency\n           FROM price_differences d JOIN payments p ON p.difference_id = d.id WHERE p.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status: DifferenceStatus",
+        "type_info": {
+          "Custom": {
+            "name": "difference_status",
+            "kind": {
+              "Enum": [
+                "due",
+                "paid",
+                "absorbed",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "euros",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "euros"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "currency"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bb1b765e23a153d8d602816e08fd8fb3a9c23f8f49d8491b2bf6ee265ab51969"
+}

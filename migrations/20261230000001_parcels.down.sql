@@ -1,0 +1,14 @@
+DROP VIEW flagged_requests;
+ALTER TABLE currencies DROP COLUMN min_difference;
+ALTER TABLE offer_options DROP COLUMN rate_card;
+DELETE FROM payouts WHERE kind = 'balance';
+DROP INDEX payouts_one_balance;
+ALTER TABLE payouts DROP CONSTRAINT payouts_check1;
+ALTER TABLE payouts ADD CONSTRAINT payouts_check1 CHECK ((kind = 'advance') = (shopper_id IS NOT NULL));
+DROP INDEX payments_one_accepted_difference, payments_one_accepted;
+DELETE FROM payouts WHERE payment_id IN (SELECT id FROM payments WHERE difference_id IS NOT NULL);
+DELETE FROM payments WHERE difference_id IS NOT NULL;
+ALTER TABLE payments DROP COLUMN difference_id;
+CREATE UNIQUE INDEX payments_one_accepted ON payments (request_id) WHERE status = 'accepted';
+DROP TABLE price_differences, trackers, problems, item_events, items, transport_orders;
+DROP TYPE difference_status, inbound_status, tracking_provider, problem_kind, parcel_status, transport_source;

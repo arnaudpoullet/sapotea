@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET goods_type_id = $2, package_size_id = $3, weight_g = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "544e95108b1986e14e0e73cbe04c19388635e322f050ccf4554d74cd9171c94a"
+}

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.status AS \"status: ParcelStatus\", s.name AS \"site?\", extract(epoch FROM e.created_at)::bigint AS \"at!\"\n           FROM item_events e LEFT JOIN sites s ON s.id = e.site_id WHERE e.item_id = $1 ORDER BY e.created_at, e.status, e.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status: ParcelStatus",
+        "type_info": {
+          "Custom": {
+            "name": "parcel_status",
+            "kind": {
+              "Enum": [
+                "created",
+                "awaiting_reception",
+                "delivered_to_warehouse",
+                "received"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "item_events",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "site?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sites",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "1a1e5d282d5cff738d268dd4f8764f8b7745efb09509daaf2f0cf6ac80ece310"
+}

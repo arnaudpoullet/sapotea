@@ -1,0 +1,280 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.request_id, p.option_id, x.offer_id, p.difference_id, d.status AS \"difference_status?: DifferenceStatus\", o.shopper_id, r.customer_id, r.reference, r.product, r.status AS \"request_status: RequestStatus\",\n                  p.status AS \"status: PaymentStatus\", p.provider AS \"provider: PaymentProvider\", p.declared_at IS NOT NULL AS \"declared!\",\n                  coalesce(d.amount, x.total) AS \"total!\", coalesce(d.euros, x.total_euros) AS \"total_euros!\", x.currency, c.decimals, x.per_euro\n           FROM payments p\n           JOIN requests r ON r.id = p.request_id\n           JOIN offer_options x ON x.id = p.option_id\n           JOIN offers o ON o.id = x.offer_id\n           JOIN currencies c ON c.code = x.currency\n           LEFT JOIN price_differences d ON d.id = p.difference_id\n           WHERE p.id = $1 FOR UPDATE OF p",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "option_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "option_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "offer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "offer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "difference_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "difference_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "difference_status?: DifferenceStatus",
+        "type_info": {
+          "Custom": {
+            "name": "difference_status",
+            "kind": {
+              "Enum": [
+                "due",
+                "paid",
+                "absorbed",
+                "cancelled"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "price_differences",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "shopper_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "offers",
+            "name": "shopper_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "customer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "customer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "reference",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "reference"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "product",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "product"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "request_status: RequestStatus",
+        "type_info": {
+          "Custom": {
+            "name": "request_status",
+            "kind": {
+              "Enum": [
+                "open",
+                "expired",
+                "cancelled",
+                "paid",
+                "confirmed",
+                "ordered",
+                "refunded"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "requests",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "status: PaymentStatus",
+        "type_info": {
+          "Custom": {
+            "name": "payment_status",
+            "kind": {
+              "Enum": [
+                "started",
+                "declared",
+                "accepted",
+                "refunded",
+                "cancelled",
+                "rejected"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "provider: PaymentProvider",
+        "type_info": {
+          "Custom": {
+            "name": "payment_provider",
+            "kind": {
+              "Enum": [
+                "manual",
+                "stub"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "declared!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "total!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "total_euros!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "decimals",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "currencies",
+            "name": "decimals"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "per_euro",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "offer_options",
+            "name": "per_euro"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4837a271df576d41de4b0e9aefd9e5e3e866fb4ad6e3de3ebb5ec6bf6f7f59bd"
+}

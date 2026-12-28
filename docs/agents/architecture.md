@@ -102,15 +102,14 @@ A calculation that both the UI and the server need is a pure, unit-tested functi
 
 ## Tracking providers
 
-Not built yet. This is the target.
-
 TrackingMore is our first and current provider for inbound parcels. We must be able to switch to another one, such as AfterShip, by adding a module and changing the configuration, without touching the business code.
 
 - **One module knows the provider.** `server/src/tracking/` holds our own interface: register a parcel, stop tracking it, fetch its status, and read a webhook. Each provider has one file there. Its URLs, payloads, signature check and error codes don't leave that file.
-- **Our own types elsewhere.** The provider's file converts its answers to our tracking events and statuses. Handlers, `common`, the database and the front-ends only see those, and never a provider's status or carrier code.
+- **Our own types elsewhere.** The provider's file converts its answers to our `InboundStatus`. Handlers, `common`, the database and the front-ends only see those, and never a provider's status or carrier code.
 - **Neutral names.** Tables, routes, settings and screens say "tracking", not "TrackingMore". Only the provider's file, its variables and the stored provider value name it.
 - **Each tracker stores its provider** and the provider's id for it. After a switch, new parcels go to the new provider, while those on their way finish with the old one. Each provider has its own webhook path, for the same reason.
-- **Tests** of the business rules use our own events. Only the tests of a provider's file use its payloads.
+- **To add one:** add it to `TrackingProvider`, in Rust and in Postgres, then add its file and its variant of `Provider`. Keep the old one configured until its parcels have arrived. [Parcels](parcels.md#tracking) holds the rules and the variables.
+- **Tests** of the business rules use the stub. Only the tests of a provider's file use its payloads.
 
 ## Image pipeline
 

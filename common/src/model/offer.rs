@@ -138,6 +138,7 @@ mod tests {
             code: "XOF".into(),
             decimals: 0,
             per_euro: dec!(655.957),
+            min_difference: dec!(1000),
         };
         assert_eq!(franc.from_euros(dec!(100)), dec!(65596));
     }

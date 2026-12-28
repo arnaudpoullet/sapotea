@@ -65,6 +65,23 @@ variable "whatsapp_enabled" {
   default     = false
 }
 
+variable "environment" {
+  description = "In staging, admins can pretend that money or a parcel arrived. Never use staging where real people buy."
+  type        = string
+  default     = "production"
+
+  validation {
+    condition     = contains(["production", "staging"], var.environment)
+    error_message = "environment must be production or staging."
+  }
+}
+
+variable "trackingmore_enabled" {
+  description = "Set to true once the TrackingMore secrets have values: Cloud Run refuses to start without them."
+  type        = bool
+  default     = false
+}
+
 variable "support_email" {
   description = "Receives answers to our emails, and what people write to us on WhatsApp."
   type        = string

@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use common::model::enums::{LedgerAccount, PayoutKind, PayoutStatus, RequestStatus, ShopperStatus, SiteKind};
 use common::model::error::ErrorCode;
-use common::model::order::{Advance, ItemPrice, Order, Purchase};
+use common::model::order::{ItemPrice, Order, ShopperPayout};
 use common::model::payment::{Payout, PayoutSent, Recovery};
 use common::model::request::AdminRequestDetail;
 use common::routes::*;
@@ -12,25 +12,6 @@ use rust_decimal::{Decimal, dec};
 use server::handlers::orders::refund_late;
 use test_utils::*;
 use uuid::Uuid;
-
-async fn confirm(app: &TestApp, shopper: &Buyer, request: Uuid) -> Response {
-    post(app, &abs_order_confirmation(shopper.id, request), &shopper.owner, &ItemPrice { price: dec!(35) }).await
-}
-
-async fn purchase(app: &TestApp, shopper: &Buyer, request: Uuid) -> Response {
-    let order = Purchase { store_reference: "FR-1234".into() };
-    post(app, &abs_order_purchase(shopper.id, request), &shopper.owner, &order).await
-}
-
-/// A request that the customer paid 100 euros for: 80 to the shopper and 20 to Acme, by air.
-async fn paid(app: &TestApp, market: &Market) -> Uuid {
-    let id = ask(app, market).await;
-    offer(app, market, &market.shopper, id).await;
-    let offers = received(app, market, id).await;
-    let option = offers[0].options.iter().find(|option| option.total_euros == dec!(100)).unwrap().id;
-    assert_status(&pay(app, market, id, option).await, StatusCode::NO_CONTENT);
-    id
-}
 
 async fn payouts(app: &TestApp, market: &Market, status: PayoutStatus) -> Vec<Payout> {
     json(app.get(&abs_payouts(status), Some(&market.admin)).await).await
@@ -180,7 +161,7 @@ async fn money_is_sent_once_and_the_books_balance() {
         let detail: AdminRequestDetail = json(app.get(&abs_admin_request(request), Some(admin)).await).await;
         detail.order.unwrap().advance
     };
-    let due = |euros: Decimal| Some(Advance { euros, status: PayoutStatus::Due });
+    let due = |euros: Decimal| Some(ShopperPayout { euros, status: PayoutStatus::Due });
     assert_error(verify(id, dec!(35)).await, StatusCode::CONFLICT, ErrorCode::Outdated).await;
     assert_status(&confirm(&app, shopper, id).await, StatusCode::NO_CONTENT);
     assert_eq!(advance(id).await, due(dec!(64)));
@@ -244,7 +225,7 @@ async fn money_is_sent_once_and_the_books_balance() {
     let payout = payouts(&app, &market, PayoutStatus::Due).await[0].id;
     assert_status(&verify(changed, dec!(35)).await, StatusCode::NO_CONTENT);
     assert_status(&send(payout, dec!(64)).await, StatusCode::NO_CONTENT);
-    let sent = Some(Advance {
+    let sent = Some(ShopperPayout {
         euros: dec!(64),
         status: PayoutStatus::Sent,
     });

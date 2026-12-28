@@ -1,4 +1,4 @@
-//! Pretends to be a provider, on a developer's machine: a page with a button that pays, and a signed
+//! Pretends to be a provider, in a test environment: a page with a button that pays, and a signed
 //! webhook like a real one.
 
 use super::{Collected, NewPayment, WebhookError};
@@ -25,7 +25,7 @@ use sha2::Sha256;
 use uuid::Uuid;
 
 pub const SIGNATURE: &str = "x-stub-signature";
-/// Not a secret: the stub never runs elsewhere.
+/// Not a secret: the stub only runs where the data is fake.
 const KEY: &[u8] = b"stub";
 
 pub struct Stub;

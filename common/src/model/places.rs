@@ -1,6 +1,6 @@
 //! Where goods are bought and delivered, and what they are paid in.
 
-use super::money::has_at_most;
+use super::money::{has_at_most, is_valid_amount};
 use super::validation::is_valid_name;
 use rust_decimal::{Decimal, RoundingStrategy, dec};
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,8 @@ pub struct Currency {
     pub decimals: i16,
     /// How many units one euro is worth.
     pub per_euro: Decimal,
+    /// Customers don't pay for a heavier parcel when it costs less than this.
+    pub min_difference: Decimal,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +85,7 @@ impl Currency {
             && self.per_euro > Decimal::ZERO
             && self.per_euro <= MAX_RATE
             && has_at_most(self.per_euro, RATE_DECIMALS)
+            && is_valid_amount(self.min_difference, u32::from(self.decimals.unsigned_abs()))
             && (self.code != EURO || is_euro)
     }
 }

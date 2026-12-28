@@ -2,6 +2,7 @@
 
 use crate::error::{ApiError, Ids, JsonBody};
 use crate::handlers::requests::{RUN_BUDGET, begin, commit};
+use crate::handlers::testing;
 use crate::notifications::{self, Notification};
 use crate::services::Services;
 use crate::{audit, fail};
@@ -19,6 +20,7 @@ use common::model::offer::payout;
 use common::model::order::{ItemPrice, Order, Purchase};
 use common::model::payment::is_valid_reference;
 use common::model::settings::ALL_BPS;
+use common::model::tracking::test_number;
 use rust_decimal::Decimal;
 use sqlx::PgConnection;
 use std::time::Instant;
@@ -26,7 +28,12 @@ use uuid::Uuid;
 
 pub async fn own(Extension(services): Extension<Services>, Ids(shopper_id): Ids<Uuid>) -> Result<Json<Vec<Order>>, ApiError> {
     let mut transaction = begin(&services).await?;
-    let own = orders::of_shopper(&mut transaction, shopper_id).await.map_err(|error| fail!("orders.own", error, %shopper_id))?;
+    let mut own = orders::of_shopper(&mut transaction, shopper_id).await.map_err(|error| fail!("orders.own", error, %shopper_id))?;
+    if testing::available(&services).tracking {
+        for order in &mut own {
+            order.test_number = Some(test_number(&order.reference));
+        }
+    }
     Ok(Json(own))
 }
 

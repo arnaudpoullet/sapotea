@@ -7,7 +7,7 @@ use crate::outbox;
 use crate::services::Services;
 use common::dal::outbox::NewEmail;
 use common::dal::{shoppers, users};
-use common::model::enums::Locale;
+use common::model::enums::{Locale, ProblemKind};
 use common::routes::{BACKOFFICE_MOUNT, page_orders, page_request, page_shopping};
 use rust_i18n::t;
 use sqlx::PgConnection;
@@ -58,6 +58,22 @@ pub enum Notification {
         request_id: Uuid,
         product: String,
     },
+    /// The carrier checked the goods.
+    ParcelReceived {
+        request_id: Uuid,
+        product: String,
+    },
+    /// The same, but it is heavier than announced.
+    DifferenceDue {
+        request_id: Uuid,
+        product: String,
+        /// With its currency.
+        amount: String,
+    },
+    DifferencePaid {
+        request_id: Uuid,
+        product: String,
+    },
     // To every member of a shopper organisation.
     /// The customer has paid.
     OfferAccepted {
@@ -75,11 +91,32 @@ pub enum Notification {
         shopper_id: Uuid,
         product: String,
     },
+    ParcelProblem {
+        shopper_id: Uuid,
+        product: String,
+        kind: ProblemKind,
+        /// In the carrier's words.
+        note: String,
+    },
+    /// The carrier checked the goods.
+    BalanceDue {
+        shopper_id: Uuid,
+        product: String,
+    },
+    BalanceSent {
+        shopper_id: Uuid,
+        product: String,
+    },
     ShopperApproved {
         organisation_id: Uuid,
     },
     ShopperRejected,
     ShopperSuspended,
+}
+
+/// Meta refuses line breaks and repeated spaces.
+fn on_one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 impl Notification {
@@ -95,9 +132,15 @@ impl Notification {
             Self::RequestRefunded { .. } => "request_refunded",
             Self::RefundSent { .. } => "refund_sent",
             Self::RequestExpired { .. } => "request_expired",
+            Self::ParcelReceived { .. } => "parcel_received",
+            Self::DifferenceDue { .. } => "difference_due",
+            Self::DifferencePaid { .. } => "difference_paid",
             Self::OfferAccepted { .. } => "offer_accepted",
             Self::OrderLost { .. } => "order_lost",
             Self::AdvanceSent { .. } => "advance_sent",
+            Self::ParcelProblem { .. } => "parcel_problem",
+            Self::BalanceDue { .. } => "balance_due",
+            Self::BalanceSent { .. } => "balance_sent",
             Self::ShopperApproved { .. } => "shopper_approved",
             Self::ShopperRejected => "shopper_rejected",
             Self::ShopperSuspended => "shopper_suspended",
@@ -115,22 +158,37 @@ impl Notification {
             | Self::RequestRefunded { product, .. }
             | Self::RefundSent { product, .. }
             | Self::RequestExpired { product, .. }
+            | Self::ParcelReceived { product, .. }
+            | Self::DifferenceDue { product, .. }
+            | Self::DifferencePaid { product, .. }
             | Self::OfferAccepted { product, .. }
             | Self::OrderLost { product, .. }
-            | Self::AdvanceSent { product, .. } => Some(product),
+            | Self::AdvanceSent { product, .. }
+            | Self::ParcelProblem { product, .. }
+            | Self::BalanceDue { product, .. }
+            | Self::BalanceSent { product, .. } => Some(product),
             Self::ShopperApproved { .. } | Self::ShopperRejected | Self::ShopperSuspended => None,
         }
     }
 
-    /// What Meta puts in the template.
-    fn parameters(&self) -> Vec<String> {
-        // Meta refuses line breaks and repeated spaces.
-        let product = self.product().map(|product| product.split_whitespace().collect::<Vec<_>>().join(" "));
-        product.into_iter().chain(self.hours().map(|hours| hours.to_string())).collect()
+    /// What the text needs besides the product, with its name in the translations.
+    fn detail(&self, locale: Locale) -> Vec<(&'static str, String)> {
+        match self {
+            Self::OfferAccepted { hours, .. } => vec![("hours", hours.to_string())],
+            Self::DifferenceDue { amount, .. } => vec![("amount", amount.clone())],
+            Self::ParcelProblem { kind, note, .. } => {
+                let key = format!("problems.{}", kind.as_ref());
+                let kind = t!(&key, locale = locale.as_ref());
+                vec![("problem", kind.into()), ("note", on_one_line(note))]
+            }
+            _ => Vec::new(),
+        }
     }
 
-    fn hours(&self) -> Option<i32> {
-        if let Self::OfferAccepted { hours, .. } = self { Some(*hours) } else { None }
+    /// What Meta puts in the template.
+    fn parameters(&self, locale: Locale) -> Vec<String> {
+        let details = self.detail(locale).into_iter().map(|(_, value)| value);
+        self.product().map(on_one_line).into_iter().chain(details).collect()
     }
 
     fn path(&self, locale: Locale) -> String {
@@ -143,8 +201,16 @@ impl Notification {
             | Self::OrderPlaced { request_id, .. }
             | Self::RequestRefunded { request_id, .. }
             | Self::RefundSent { request_id, .. }
-            | Self::RequestExpired { request_id, .. } => page_request(locale, *request_id),
-            Self::OfferAccepted { shopper_id, .. } | Self::OrderLost { shopper_id, .. } | Self::AdvanceSent { shopper_id, .. } => page_orders(*shopper_id),
+            | Self::RequestExpired { request_id, .. }
+            | Self::ParcelReceived { request_id, .. }
+            | Self::DifferenceDue { request_id, .. }
+            | Self::DifferencePaid { request_id, .. } => page_request(locale, *request_id),
+            Self::OfferAccepted { shopper_id, .. }
+            | Self::OrderLost { shopper_id, .. }
+            | Self::AdvanceSent { shopper_id, .. }
+            | Self::ParcelProblem { shopper_id, .. }
+            | Self::BalanceDue { shopper_id, .. }
+            | Self::BalanceSent { shopper_id, .. } => page_orders(*shopper_id),
             Self::ShopperApproved { organisation_id } => page_shopping(*organisation_id),
             Self::ShopperRejected | Self::ShopperSuspended => format!("{BACKOFFICE_MOUNT}/"),
         }
@@ -154,9 +220,21 @@ impl Notification {
     fn email(&self, base_url: &str, name: &str, locale: Locale) -> (String, String) {
         let key = |part| format!("notifications.{}.{part}", self.name());
         let link = format!("{base_url}{}", self.path(locale));
+        let details = self.detail(locale);
+        let detail = |name| details.iter().find(|(part, _)| *part == name).map(|(_, value)| value.as_str()).unwrap_or_default();
         let (locale, product) = (locale.as_ref(), self.product().unwrap_or_default());
         let subject = t!(&key("subject"), locale = locale, product = product);
-        let body = t!(&key("body"), locale = locale, name = name, product = product, link = link, hours = self.hours().unwrap_or_default());
+        let body = t!(
+            &key("body"),
+            locale = locale,
+            name = name,
+            product = product,
+            link = link,
+            hours = detail("hours"),
+            amount = detail("amount"),
+            problem = detail("problem"),
+            note = detail("note")
+        );
         (subject.into(), body.into())
     }
 }
@@ -167,7 +245,7 @@ pub async fn queue(services: &Services, connection: &mut PgConnection, user_id: 
     let contact = users::contact(&mut *connection, user_id).await.map_err(|error| fail!("notifications.contact", error, %user_id))?;
     let Some(contact) = contact else { return Ok(()) };
     let (subject, body) = notification.email(&services.base_url, &contact.first_name, contact.locale);
-    let parameters = notification.parameters();
+    let parameters = notification.parameters(contact.locale);
     let email = NewEmail {
         user_id: Some(user_id),
         template: Some(notification.name()),
@@ -214,6 +292,21 @@ mod tests {
             },
             Notification::OrderLost { shopper_id, product: product.clone() },
             Notification::AdvanceSent { shopper_id, product: product.clone() },
+            Notification::ParcelReceived { request_id, product: product.clone() },
+            Notification::DifferenceDue {
+                request_id,
+                product: product.clone(),
+                amount: "6 560 XOF".into(),
+            },
+            Notification::DifferencePaid { request_id, product: product.clone() },
+            Notification::ParcelProblem {
+                shopper_id,
+                product: product.clone(),
+                kind: ProblemKind::WrongItem,
+                note: "Two left shoes".into(),
+            },
+            Notification::BalanceDue { shopper_id, product: product.clone() },
+            Notification::BalanceSent { shopper_id, product: product.clone() },
             Notification::ShopperApproved { organisation_id: shopper_id },
             Notification::ShopperRejected,
             Notification::ShopperSuspended,

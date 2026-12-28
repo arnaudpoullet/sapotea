@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM trackers WHERE provider = $1 AND provider_id = $2) AS \"followed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "followed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "tracking_provider",
+            "kind": {
+              "Enum": [
+                "trackingmore",
+                "stub"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "93d5fd9c4e4fea5ffbfdb0e63f2fcec657cb8683276e53fa6b262ece20de16cd"
+}

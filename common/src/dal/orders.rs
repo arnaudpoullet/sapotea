@@ -2,11 +2,11 @@
 //! shopper: whoever stops them locks them first, and their orders next.
 
 use super::ledger::{self, Entry};
-use super::payouts;
 use super::requests::set_status;
+use super::{parcels, payouts};
 use crate::model::enums::{LedgerAccount, PayoutStatus, RequestStatus, TransportMode};
 use crate::model::offer::{Rates, share_of};
-use crate::model::order::{AdminOrder, Advance, Order, ShipTo};
+use crate::model::order::{AdminOrder, Order, ShipTo, ShopperPayout};
 use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgExecutor};
 use std::collections::HashMap;
@@ -39,6 +39,8 @@ pub struct Locked {
     /// The shopper's price, and what the customer paid, in euros.
     pub price: Decimal,
     pub total: Decimal,
+    /// What the customer accepted.
+    pub option_id: Uuid,
     pub carrier_id: Uuid,
     commission_bps: i32,
     advance_bps: i32,
@@ -59,7 +61,7 @@ pub async fn lock(connection: &mut PgConnection, request_id: Uuid) -> Result<Opt
     sqlx::query_as!(
         Locked,
         r#"SELECT r.id AS request_id, d.shopper_id, r.customer_id, r.reference, r.product, r.quantity, r.status AS "status: RequestStatus", d.deadline <= now() AS "late!",
-                  d.item_price, o.price, x.total_euros AS total, x.organisation_id AS carrier_id, d.commission_bps, d.advance_bps, d.price_tolerance_bps
+                  d.item_price, o.price, x.total_euros AS total, x.id AS option_id, x.organisation_id AS carrier_id, d.commission_bps, d.advance_bps, d.price_tolerance_bps
            FROM requests r JOIN orders d ON d.request_id = r.id JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id
            WHERE r.id = $1 FOR UPDATE OF r, d"#,
         request_id
@@ -115,12 +117,13 @@ pub async fn purchase(connection: &mut PgConnection, order: &Locked, store_refer
         Entry::new(LedgerAccount::Commission, -from_shopper - from_carrier),
     ];
     ledger::record(connection, order.request_id, &entries).await?;
+    parcels::create(connection, order.request_id).await?;
     set_status(connection, order.request_id, RequestStatus::Ordered, Some(actor_id)).await
 }
 
 /// Gives the customer everything back. Call with the order locked.
 pub async fn refund(connection: &mut PgConnection, request_id: Uuid, actor_id: Option<Uuid>) -> Result<(), sqlx::Error> {
-    let payment_id = sqlx::query_scalar!("SELECT id FROM payments WHERE request_id = $1 AND status = 'accepted'", request_id)
+    let payment_id = sqlx::query_scalar!("SELECT id FROM payments WHERE request_id = $1 AND status = 'accepted' AND difference_id IS NULL", request_id)
         .fetch_one(&mut *connection)
         .await?;
     payouts::refund(&mut *connection, payment_id).await?;
@@ -133,8 +136,8 @@ pub async fn set_verified_price(executor: impl PgExecutor<'_>, request_id: Uuid,
     Ok(())
 }
 
-fn advance(euros: Option<Decimal>, status: Option<PayoutStatus>) -> Option<Advance> {
-    euros.zip(status).map(|(euros, status)| Advance { euros, status })
+fn payout(euros: Option<Decimal>, status: Option<PayoutStatus>) -> Option<ShopperPayout> {
+    euros.zip(status).map(|(euros, status)| ShopperPayout { euros, status })
 }
 
 /// What needs work first, by deadline. Then the others, the newest first.
@@ -161,16 +164,18 @@ pub async fn of_shopper(connection: &mut PgConnection, shopper_id: Uuid) -> Resu
     let rows = sqlx::query!(
         r#"SELECT r.id, r.reference, r.status AS "status: RequestStatus", s.name AS store, r.url, r.product, r.variant, r.quantity, o.price,
                   extract(epoch FROM d.deadline)::bigint AS "deadline!", d.store_reference, g.name AS carrier, x.mode AS "mode: TransportMode",
-                  a.euros AS "advance?", a.status AS "advance_status?: PayoutStatus"
+                  a.euros AS "advance?", a.status AS "advance_status?: PayoutStatus", b.euros AS "balance?", b.status AS "balance_status?: PayoutStatus",
+                  d.commission_bps
            FROM orders d JOIN requests r ON r.id = d.request_id JOIN stores s ON s.id = r.store_id JOIN offer_options x ON x.id = r.accepted_option_id
            JOIN offers o ON o.id = x.offer_id JOIN organisations g ON g.id = x.organisation_id
-           LEFT JOIN payouts a ON a.request_id = r.id AND a.kind = 'advance'
+           LEFT JOIN payouts a ON a.request_id = r.id AND a.kind = 'advance' LEFT JOIN payouts b ON b.request_id = r.id AND b.kind = 'balance'
            WHERE d.shopper_id = $1
            ORDER BY CASE WHEN r.status IN ('paid', 'confirmed') THEN d.deadline END NULLS LAST, d.deadline DESC, r.id"#,
         shopper_id
     )
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await?;
+    let mut parcels = parcels::of_shopper(connection, shopper_id).await?;
     let orders = rows.into_iter().map(|row| Order {
         request_id: row.id,
         reference: row.reference,
@@ -186,25 +191,33 @@ pub async fn of_shopper(connection: &mut PgConnection, shopper_id: Uuid) -> Resu
         carrier: row.carrier,
         mode: row.mode,
         ship_to: ship_to.remove(&row.id).unwrap_or_default(),
-        advance: advance(row.advance, row.advance_status),
+        expected_balance: row.advance.map(|advance| row.price - share_of(row.price, row.commission_bps) - advance),
+        advance: payout(row.advance, row.advance_status),
+        balance: payout(row.balance, row.balance_status),
+        parcel: parcels.remove(&row.id),
+        test_number: None,
     });
     Ok(orders.collect())
 }
 
-pub async fn for_admin(executor: impl PgExecutor<'_>, request_id: Uuid) -> Result<Option<AdminOrder>, sqlx::Error> {
+pub async fn for_admin(connection: &mut PgConnection, request_id: Uuid) -> Result<Option<AdminOrder>, sqlx::Error> {
     let row = sqlx::query!(
         r#"SELECT extract(epoch FROM d.deadline)::bigint AS "deadline!", d.item_price, d.verified_price, d.store_reference,
-                  a.euros AS "advance?", a.status AS "advance_status?: PayoutStatus"
-           FROM orders d LEFT JOIN payouts a ON a.request_id = d.request_id AND a.kind = 'advance' WHERE d.request_id = $1"#,
+                  a.euros AS "advance?", a.status AS "advance_status?: PayoutStatus", b.euros AS "balance?", b.status AS "balance_status?: PayoutStatus"
+           FROM orders d LEFT JOIN payouts a ON a.request_id = d.request_id AND a.kind = 'advance'
+           LEFT JOIN payouts b ON b.request_id = d.request_id AND b.kind = 'balance' WHERE d.request_id = $1"#,
         request_id
     )
-    .fetch_optional(executor)
+    .fetch_optional(&mut *connection)
     .await?;
+    let parcel = parcels::for_admin(connection, request_id).await?;
     Ok(row.map(|row| AdminOrder {
         deadline: row.deadline,
         item_price: row.item_price,
         verified_price: row.verified_price,
         store_reference: row.store_reference,
-        advance: advance(row.advance, row.advance_status),
+        advance: payout(row.advance, row.advance_status),
+        balance: payout(row.balance, row.balance_status),
+        parcel,
     }))
 }

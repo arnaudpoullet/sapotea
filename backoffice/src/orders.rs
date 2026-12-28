@@ -2,20 +2,24 @@
 
 use crate::i18n::{t, td_string, use_i18n};
 use crate::organisations::organisation_page;
+use crate::parcels::{InboundLine, ProblemLine, status_name};
 use crate::session::error_text;
 use crate::shopper::euros;
 use common::client;
 use common::format::{duration, money};
-use common::model::enums::{PayoutStatus, RequestStatus, ShopperStatus};
+use common::model::enums::{ParcelStatus, PayoutStatus, RequestStatus, ShopperStatus};
 use common::model::error::ErrorCode;
-use common::model::order::{Advance, ItemPrice, Order, Purchase};
+use common::model::order::{ItemPrice, Order, Purchase, ShopperPayout};
+use common::model::parcel::ShopperParcel;
 use common::model::places::EURO;
-use common::routes::{abs_order_confirmation, abs_order_purchase, abs_order_unavailability, abs_orders, page_shopping};
+use common::model::tracking::{MAX_CARRIER_LENGTH, TrackingLink, clean_number, number_in};
+use common::routes::{abs_order_confirmation, abs_order_purchase, abs_order_tracking, abs_order_unavailability, abs_orders, abs_shopper_tracking_carriers, page_shopping};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::components::A;
+use rust_decimal::Decimal;
 use ui::action::Action;
-use ui::style::{BUTTON, INPUT, LINK};
+use ui::style::{BUTTON, INPUT, LINK, TEST_AREA, TEST_TITLE};
 use ui::time::now;
 use uuid::Uuid;
 
@@ -105,6 +109,8 @@ fn OrderCard(order: Order, work: Work) -> impl IntoView {
             })}
             {order.store_reference.map(|reference| view! { <p>{t!(i18n, shopper.store_reference)} ": " {reference}</p> })}
             {order.advance.map(|advance| view! { <AdvanceLine advance status/> })}
+            {(status == RequestStatus::Ordered).then(|| view! { <BalanceLine balance=order.balance expected=order.expected_balance/> })}
+            {order.parcel.map(|parcel| view! { <ParcelSection request_id parcel test_number=order.test_number work/> })}
             {match status {
                 RequestStatus::Paid => view! { <ConfirmForm request_id work/> }.into_any(),
                 RequestStatus::Confirmed => view! { <PurchaseForm request_id work/> }.into_any(),
@@ -115,14 +121,114 @@ fn OrderCard(order: Order, work: Work) -> impl IntoView {
 }
 
 #[component]
-fn AdvanceLine(advance: Advance, status: RequestStatus) -> impl IntoView {
+fn AdvanceLine(advance: ShopperPayout, status: RequestStatus) -> impl IntoView {
     let i18n = use_i18n();
     let amount = money(advance.euros, EURO);
     match (advance.status, status) {
+        (PayoutStatus::Due, RequestStatus::Ordered) => view! { <p>{t!(i18n, shopper.advance_due)} " " {amount}</p> }.into_any(),
         (PayoutStatus::Due, _) => view! { <p>{t!(i18n, shopper.advance_due)} " " {amount} ". " {t!(i18n, shopper.advance_hint)}</p> }.into_any(),
         (PayoutStatus::Sent, RequestStatus::Refunded) => view! { <p class="font-bold">{t!(i18n, shopper.advance_owed)} " " {amount}</p> }.into_any(),
         (PayoutStatus::Sent, _) => view! { <p>{t!(i18n, shopper.advance_sent)} " " {amount}</p> }.into_any(),
         (PayoutStatus::Cancelled, _) => ().into_any(),
+    }
+}
+
+/// The rest of the money, which the carrier's check releases.
+#[component]
+fn BalanceLine(balance: Option<ShopperPayout>, expected: Option<Decimal>) -> impl IntoView {
+    let i18n = use_i18n();
+    match (balance, expected.filter(|expected| *expected > Decimal::ZERO)) {
+        (Some(balance), _) => {
+            let is_sent = balance.status == PayoutStatus::Sent;
+            let text = move || {
+                if is_sent {
+                    td_string!(i18n.get_locale(), parcels.balance_sent)
+                } else {
+                    td_string!(i18n.get_locale(), parcels.balance_due)
+                }
+            };
+            view! { <p>{text} " " {money(balance.euros, EURO)}</p> }.into_any()
+        }
+        (None, Some(expected)) => view! { <p>{t!(i18n, parcels.balance_expected)} " " {money(expected, EURO)}</p> }.into_any(),
+        (None, None) => ().into_any(),
+    }
+}
+
+/// Where the parcel is, and the link that lets everyone follow it.
+#[component]
+fn ParcelSection(request_id: Uuid, parcel: ShopperParcel, test_number: Option<String>, work: Work) -> impl IntoView {
+    let i18n = use_i18n();
+    let ShopperParcel { status, inbound, problem } = parcel;
+    // Once. Afterwards, an admin corrects it.
+    let form = (inbound.is_none() && status != ParcelStatus::Received).then(|| view! { <TrackingForm request_id test_number work/> });
+    view! {
+        <p><strong>{move || status_name(i18n.get_locale(), status)}</strong></p>
+        {problem.map(|problem| view! { <ProblemLine problem/> <p>{t!(i18n, parcels.problem_hint)}</p> })}
+        {inbound.map(|inbound| view! { <InboundLine inbound/> })}
+        {form}
+    }
+}
+
+#[component]
+fn TrackingForm(request_id: Uuid, test_number: Option<String>, work: Work) -> impl IntoView {
+    let i18n = use_i18n();
+    let is_test = test_number.is_some();
+    let (link, number, carrier) = (RwSignal::new(String::new()), RwSignal::new(test_number.clone().unwrap_or_default()), RwSignal::new(String::new()));
+    // Until the shopper types a number of their own.
+    let read = StoredValue::new(test_number.clone());
+    let test_number = StoredValue::new(test_number);
+    let fill = move |_| {
+        let is_ours = number.with_untracked(String::is_empty) || read.with_value(|read| read.as_ref() == Some(&number.get_untracked()));
+        if is_ours {
+            let found = link.with_untracked(|link| number_in(link)).or_else(|| test_number.get_value());
+            number.set(found.clone().unwrap_or_default());
+            read.set_value(found);
+        }
+    };
+    // The companies that may carry a number, with that number.
+    let suggested = RwSignal::new(None::<(String, Vec<String>)>);
+    let suggest = move |_| {
+        let asked = number.get_untracked();
+        if clean_number(&asked).is_none() || suggested.with_untracked(|suggested| suggested.as_ref().is_some_and(|(number, _)| *number == asked)) {
+            return;
+        }
+        // Without suggestions, the shopper types the name.
+        let call = async move {
+            let names: Vec<String> = client::post(&abs_shopper_tracking_carriers(work.organisation_id), &asked).await.unwrap_or_default();
+            Ok((asked, names))
+        };
+        work.action.load(call, suggested);
+    };
+    let names = Memo::new(move |_| {
+        let suggested = suggested.get().filter(|(asked, _)| *asked == number.get());
+        suggested.map(|(_, names)| names).unwrap_or_default()
+    });
+    let suggestion = move |name: String| {
+        let chosen = name.clone();
+        view! { <button type="button" class="rounded border border-ink/30 px-4 py-2" on:click=move |_| carrier.set(chosen.clone())>{name}</button> }
+    };
+    let submit = move |event: SubmitEvent| {
+        event.prevent_default();
+        let tracking = TrackingLink {
+            url: link.get_untracked(),
+            number: Some(number.get_untracked()).filter(|number| !number.trim().is_empty()),
+            carrier: carrier.get_untracked(),
+        };
+        let call = async move { client::put_empty(&abs_order_tracking(work.organisation_id, request_id), &tracking).await };
+        work.action.run(call, move |()| work.reload());
+    };
+    view! {
+        <form class="flex flex-wrap items-end gap-4" on:submit=submit>
+            <label class=format!("{LABEL} w-full")>{t!(i18n, parcels.link)} <input class=INPUT type="url" required placeholder="https://" bind:value=link on:input=fill on:change=suggest/></label>
+            <label class=LABEL>{t!(i18n, parcels.number)} <input class=INPUT maxlength="60" bind:value=number on:change=suggest/></label>
+            <label class=LABEL>{t!(i18n, parcels.company)} <input class=INPUT required maxlength=MAX_CARRIER_LENGTH.to_string() bind:value=carrier/></label>
+            {is_test.then(|| view! { <p class=format!("{TEST_AREA} {TEST_TITLE} w-full")>{t!(i18n, parcels.test_number)}</p> })}
+            <Show when=move || names.with(|names| !names.is_empty())>
+                <div class="flex w-full flex-wrap items-center gap-2">{t!(i18n, parcels.suggestions)} {move || names.get().into_iter().map(suggestion).collect_view()}</div>
+            </Show>
+            <small class="w-full">{t!(i18n, parcels.tracking_hint)}</small>
+            <button class=BUTTON disabled=move || work.action.pending.get()>{t!(i18n, parcels.save_tracking)}</button>
+        </form>
     }
 }
 

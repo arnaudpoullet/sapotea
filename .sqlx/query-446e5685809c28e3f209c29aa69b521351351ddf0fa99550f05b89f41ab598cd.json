@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM sites w JOIN cities c ON c.id = w.city_id JOIN stores s ON s.country = c.country JOIN requests r ON r.store_id = s.id\n               WHERE w.id = $1 AND w.organisation_id = $2 AND r.id = $3 AND w.status = 'active' AND w.kind IN ('office', 'warehouse')\n           ) AS \"receives!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "receives!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "446e5685809c28e3f209c29aa69b521351351ddf0fa99550f05b89f41ab598cd"
+}

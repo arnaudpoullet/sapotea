@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE trackers SET checked_at = now(), stopped = stopped OR $2 WHERE id = $1 AND provider IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "906aad437bd6c4e2fb194db06353a683dd9c0a3704f4969c375bb67686d8c5b2"
+}

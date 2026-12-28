@@ -45,17 +45,17 @@ pub enum WebhookError {
 
 impl Payments {
     /// `None`, and nobody can pay, without a way to pay.
-    pub fn from_env(is_local: bool) -> Option<Self> {
+    pub fn from_env(is_test: bool) -> Option<Self> {
         let provider = env::var("PAYMENT_PROVIDER").ok().filter(|name| !name.is_empty());
         let provider = provider.map_or(PaymentProvider::Manual, |name| name.parse().expect("PAYMENT_PROVIDER must name a provider"));
-        Self::new(provider, is_local)
+        Self::new(provider, is_test)
     }
 
-    fn new(provider: PaymentProvider, is_local: bool) -> Option<Self> {
+    fn new(provider: PaymentProvider, is_test: bool) -> Option<Self> {
         match provider {
             PaymentProvider::Manual => Manual::from_env().map(Self::Manual),
             PaymentProvider::Stub => {
-                assert!(is_local, "the stub gives goods away: it only runs with ENV=local");
+                assert!(is_test, "the stub gives goods away: it only runs with ENV=local or ENV=staging");
                 Some(Self::Stub(Stub))
             }
         }

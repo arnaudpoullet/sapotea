@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payouts SET amount = $2, euros = $2 WHERE request_id = $1 AND kind = 'advance' AND status = 'due'\n           AND NOT EXISTS (SELECT 1 FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = $1 AND i.status = 'received')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6657bfaf5acfaec643bb4e007fdeba8e5741dc2c5ef057d5b0e98f5abcf98d92"
+}

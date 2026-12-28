@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM problems WHERE item_id = $1 AND closed_at IS NULL AND kind = $2 AND note = $3) AS \"known!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "known!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "problem_kind",
+            "kind": {
+              "Enum": [
+                "wrong_item",
+                "damaged",
+                "lost"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "335602d6bad025f189b6eef467d416cb91abc719024855b89418c85458ca39bb"
+}

@@ -1,11 +1,12 @@
-//! Paying an offer accepts it. `settle` is the only place that does so.
+//! Paying an offer accepts it, and a heavier parcel is paid in the same way. `settle` is the only place
+//! that decides what money does.
 
 use crate::auth::middleware::require_user;
 use crate::auth::token::now_secs;
 use crate::error::{ApiError, Ids, JsonBody, Params};
 use crate::handlers::requests::{begin, commit, lock};
 use crate::notifications::{self, Notification};
-use crate::payments::{Collected, NewPayment};
+use crate::payments::{Collected, NewPayment, Payments};
 use crate::services::Services;
 use crate::{audit, fail};
 use axum::extract::Extension;
@@ -15,15 +16,18 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use common::dal::audit::NewAuditEntry;
 use common::dal::payments::{self, Payment, Received};
-use common::dal::{offers, orders, payouts, requests, users};
+use common::dal::{differences, offers, orders, payouts, requests, users};
 use common::model::audit::AuditAction;
 use common::model::auth::AuthUser;
-use common::model::enums::{PaymentProvider, PaymentStatus, PayoutKind, PayoutStatus, RequestStatus};
+use common::model::enums::{Locale, PaymentProvider, PaymentStatus, PayoutKind, PayoutStatus, RequestStatus};
 use common::model::error::ErrorCode;
-use common::model::payment::{AdminPayment, Declaration, PaymentStarted, Payout, PayoutSent, Receipt, Recovery, StartPayment, is_payable, is_valid_reference};
-use common::routes::{PATH_PAYMENT_DECLARATION, PATH_PAYMENT_RECEIPT, PATH_PAYMENT_REJECTION, PATH_PAYMENTS, PATH_PAYOUT_SENT, PATH_PAYOUTS, PATH_RECOVERIES, PATH_REQUEST_PAYMENTS, page_request};
+use common::model::payment::{AdminPayment, Declaration, PaymentStarted, Payout, PayoutSent, Receipt, Recovery, StartDifference, StartPayment, is_payable, is_valid_reference};
+use common::routes::{
+    PATH_DIFFERENCE_PAYMENTS, PATH_PAYMENT_DECLARATION, PATH_PAYMENT_RECEIPT, PATH_PAYMENT_REJECTION, PATH_PAYMENTS, PATH_PAYOUT_SENT, PATH_PAYOUTS, PATH_RECOVERIES, PATH_REQUEST_PAYMENTS,
+    page_request,
+};
 use serde::Deserialize;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 const PAGE_SIZE: i64 = 50;
@@ -35,6 +39,7 @@ const MAX_PAGE: i64 = 1_000_000;
 pub fn payment_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
     Router::new()
         .route(PATH_REQUEST_PAYMENTS, post(start))
+        .route(PATH_DIFFERENCE_PAYMENTS, post(start_difference))
         .route(PATH_PAYMENT_DECLARATION, post(declare))
         .layer(from_fn(require_user))
 }
@@ -86,22 +91,65 @@ async fn start(
             payments::cancel_active(&mut transaction, request_id)
                 .await
                 .map_err(|error| fail!("payments.start.replace", error, %request_id))?;
-            payments::create(&mut *transaction, id, request_id, option_id, provider.provider())
+            payments::create(&mut *transaction, id, request_id, option_id, None, provider.provider())
                 .await
                 .map_err(|error| fail!("payments.start", error, %request_id))?;
             id
         }
     };
+    checkout(transaction, provider, payment_id, locale).await
+}
+
+/// Tells the customer how to pay for a heavier parcel. Asking again gives the same payment.
+async fn start_difference(
+    Extension(services): Extension<Services>,
+    Extension(user): Extension<AuthUser>,
+    Ids(request_id): Ids<Uuid>,
+    JsonBody(StartDifference { locale }): JsonBody<StartDifference>,
+) -> Result<Json<PaymentStarted>, ApiError> {
+    let Some(provider) = services.payments.as_deref() else {
+        return Err(ErrorCode::PaymentUnavailable.into());
+    };
+    let mut transaction = begin(&services).await?;
+    lock(&mut transaction, &user, request_id).await?;
+    let due = differences::due(&mut *transaction, request_id)
+        .await
+        .map_err(|error| fail!("payments.start_difference.due", error, %request_id))?;
+    let order = orders::lock(&mut transaction, request_id)
+        .await
+        .map_err(|error| fail!("payments.start_difference.order", error, %request_id))?;
+    let (difference_id, order) = due.zip(order).ok_or(ErrorCode::Outdated)?;
+    let active = payments::lock_active(&mut transaction, request_id)
+        .await
+        .map_err(|error| fail!("payments.start_difference.active", error, %request_id))?;
+    let payment_id = match active {
+        Some(active) if active.status == PaymentStatus::Declared => return Err(ErrorCode::Outdated.into()),
+        Some(same) if same.provider == provider.provider() => same.id,
+        _ => {
+            let id = Uuid::new_v4();
+            payments::cancel_active(&mut transaction, request_id)
+                .await
+                .map_err(|error| fail!("payments.start_difference.replace", error, %request_id))?;
+            payments::create(&mut *transaction, id, request_id, order.option_id, Some(difference_id), provider.provider())
+                .await
+                .map_err(|error| fail!("payments.start_difference", error, %request_id))?;
+            id
+        }
+    };
+    checkout(transaction, provider, payment_id, locale).await
+}
+
+async fn checkout(mut transaction: Transaction<'static, Postgres>, provider: &Payments, payment_id: Uuid, locale: Locale) -> Result<Json<PaymentStarted>, ApiError> {
     let payment = find(&mut transaction, payment_id).await?;
     commit(transaction).await?;
-    let return_path = page_request(locale, request_id);
+    let return_path = page_request(locale, payment.request_id);
     let checkout = provider.checkout(&NewPayment {
         id: payment_id,
         return_path: &return_path,
     });
     Ok(Json(PaymentStarted {
         payment_id,
-        option_id,
+        option_id: payment.option_id,
         checkout,
         total: payment.total,
         currency: payment.currency,
@@ -109,7 +157,7 @@ async fn start(
 }
 
 /// Locks the payment, and what decides its outcome.
-async fn find(connection: &mut PgConnection, payment_id: Uuid) -> Result<Payment, ApiError> {
+pub async fn find(connection: &mut PgConnection, payment_id: Uuid) -> Result<Payment, ApiError> {
     let payment = payments::lock(connection, payment_id).await.map_err(|error| fail!("payments.lock", error, %payment_id))?;
     Ok(payment.ok_or(ErrorCode::NotFound)?)
 }
@@ -152,9 +200,9 @@ pub enum Settled {
     AlreadyDone,
 }
 
-/// Decides what money that arrived does: it accepts the offer, or goes back. Call with the payment locked
+/// Decides what money that arrived does: it accepts the offer, pays for a heavier parcel, or goes back. Call with the payment locked
 /// in this transaction. `actor_id` is the admin who found it, if any. More money for a payment that had
-/// its own goes back.
+/// its own goes back, unless the price difference is still due.
 pub async fn settle(services: &Services, connection: &mut PgConnection, payment: Payment, received: &Received<'_>, actor_id: Option<Uuid>) -> Result<Settled, ApiError> {
     let payment = if matches!(payment.status, PaymentStatus::Accepted | PaymentStatus::Refunded) {
         let payment_id = payment.id;
@@ -178,9 +226,15 @@ pub async fn settle(services: &Services, connection: &mut PgConnection, payment:
         shopper_id,
         ..
     } = *payment;
-    let in_time = payments::is_in_time(&mut *connection, payment_id, received.paid_at)
-        .await
-        .map_err(|error| fail!("payments.settle.in_time", error, %payment_id))?;
+    let in_time = match &payment.difference {
+        // It has no time limit.
+        Some(difference) => differences::is_payable(&mut *connection, difference.id)
+            .await
+            .map_err(|error| fail!("payments.settle.payable", error, %payment_id))?,
+        None => payments::is_in_time(&mut *connection, payment_id, received.paid_at)
+            .await
+            .map_err(|error| fail!("payments.settle.in_time", error, %payment_id))?,
+    };
     let accepted = in_time && received.amount == payment.total;
     let stored = payments::receive(connection, payment, received, accepted)
         .await
@@ -193,7 +247,7 @@ pub async fn settle(services: &Services, connection: &mut PgConnection, payment:
         payouts::refund(&mut *connection, payment_id)
             .await
             .map_err(|error| fail!("payments.settle.refund", error, %payment_id))?;
-        if payment.status == PaymentStatus::Declared {
+        if payment.status == PaymentStatus::Declared && payment.difference.is_none() {
             offers::release(&mut *connection, request_id)
                 .await
                 .map_err(|error| fail!("payments.settle.release", error, %payment_id))?;
@@ -205,6 +259,17 @@ pub async fn settle(services: &Services, connection: &mut PgConnection, payment:
     payments::cancel_active(connection, request_id)
         .await
         .map_err(|error| fail!("payments.settle.cancel_others", error, %payment_id))?;
+    if let Some(difference) = &payment.difference {
+        let order = orders::lock(connection, request_id)
+            .await
+            .map_err(|error| fail!("payments.settle.difference.order", error, %payment_id))?
+            .ok_or(ErrorCode::NotFound)?;
+        differences::set_paid(connection, &order, difference.id, payment.total_euros)
+            .await
+            .map_err(|error| fail!("payments.settle.difference", error, %payment_id))?;
+        notifications::queue(services, connection, customer_id, &Notification::DifferencePaid { request_id, product }).await?;
+        return Ok(Settled::Accepted);
+    }
     offers::accept(connection, request_id, payment.offer_id)
         .await
         .map_err(|error| fail!("payments.settle.accept", error, %payment_id))?;
@@ -302,7 +367,7 @@ async fn reject(Extension(services): Extension<Services>, Extension(admin): Exte
         return Err(ErrorCode::Outdated.into());
     }
     payments::reject(&mut *transaction, payment_id).await.map_err(|error| fail!("payments.reject", error, %payment_id))?;
-    if payment.status == PaymentStatus::Declared {
+    if payment.status == PaymentStatus::Declared && payment.difference.is_none() {
         offers::release(&mut *transaction, payment.request_id)
             .await
             .map_err(|error| fail!("payments.reject.release", error, %payment_id))?;
@@ -352,10 +417,15 @@ async fn send_payout(
         .ok_or(ErrorCode::Outdated)?;
     let (request_id, product) = (sent.request_id, sent.product);
     let entry = match (sent.kind, sent.shopper_id) {
-        (PayoutKind::Advance, Some(shopper_id)) => {
+        (kind, Some(shopper_id)) => {
+            let news = if kind == PayoutKind::Balance {
+                Notification::BalanceSent { shopper_id, product }
+            } else {
+                Notification::AdvanceSent { shopper_id, product }
+            };
             // Otherwise they were told that they have to give it back.
             if !sent.was_cancelled {
-                notifications::queue_for_shopper(&services, &mut transaction, shopper_id, &Notification::AdvanceSent { shopper_id, product }).await?;
+                notifications::queue_for_shopper(&services, &mut transaction, shopper_id, &news).await?;
             }
             NewAuditEntry {
                 organisation_id: Some(shopper_id),

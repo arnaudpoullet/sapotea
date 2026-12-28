@@ -1,5 +1,6 @@
 //! For shoppers: applying, finding requests, and making offers.
 
+use crate::catalogue::{goods_options, grams, size_options};
 use crate::i18n::{Locale, t, td_string, use_i18n};
 use crate::organisations::organisation_page;
 use crate::session::error_text;
@@ -25,7 +26,6 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos_router::components::A;
 use rust_decimal::Decimal;
-use rust_decimal::prelude::ToPrimitive;
 use ui::action::Action;
 use ui::session::{Session, reload};
 use ui::style::{BUTTON, INPUT, LINK};
@@ -34,7 +34,6 @@ use uuid::Uuid;
 
 const LABEL: &str = "flex flex-col gap-1";
 const CARD: &str = "flex max-w-3xl flex-col gap-2 rounded border border-ink/30 p-4";
-const GRAMS_PER_KG: i64 = 1000;
 const EURO_DECIMALS: u32 = 2;
 
 fn country_name(locale: Locale, country: &Country) -> String {
@@ -59,12 +58,6 @@ fn status_name(locale: Locale, status: OfferStatus) -> &'static str {
 /// An amount that someone typed. Larger ones would overflow the calculation.
 pub fn euros(input: &str) -> Option<Decimal> {
     parse(input).filter(|amount| is_valid_amount(*amount, EURO_DECIMALS))
-}
-
-/// Whole grams, from kilograms that someone typed.
-fn grams(input: &str) -> Option<i32> {
-    let grams = parse(input)?.checked_mul(Decimal::from(GRAMS_PER_KG))?;
-    if grams.is_integer() { grams.to_i32() } else { None }
 }
 
 /// The way into a shopper organisation's work, or why there is none.
@@ -298,26 +291,9 @@ fn OfferForm(request_id: Uuid, quantity: i32, work: Work) -> impl IntoView {
     let i18n = use_i18n();
     let text = || RwSignal::new(String::new());
     let (price, item_price, goods, size, weight) = (text(), text(), text(), text(), text());
-    let goods_options = move || {
-        let locale = i18n.get_locale();
-        let goods = work.catalogue.get().map(|catalogue| catalogue.goods_types).unwrap_or_default().into_iter().filter(|goods| goods.active);
-        let name = move |fr: String, en: String| if locale == Locale::fr { fr } else { en };
-        goods
-            .map(|goods| view! { <option value=goods.id.to_string()>{name(goods.name_fr, goods.name_en)}</option> })
-            .collect_view()
-    };
-    let size_options = move || {
-        let locale = i18n.get_locale();
-        let sizes = work.catalogue.get().map(|catalogue| catalogue.package_sizes).unwrap_or_default().into_iter().filter(|size| size.active);
-        let label = move |size: &common::model::pricing::PackageSize| {
-            let name = if locale == Locale::fr { &size.name_fr } else { &size.name_en };
-            let kg = Decimal::from(size.max_weight_g) / Decimal::from(GRAMS_PER_KG);
-            let cm = |mm: i32| Decimal::from(mm) / Decimal::TEN;
-            let up_to = td_string!(locale, shopper.up_to);
-            format!("{name} - {} × {} × {} cm, {up_to} {} kg", cm(size.length_mm), cm(size.width_mm), cm(size.height_mm), kg.normalize())
-        };
-        sizes.map(|size| view! { <option value=size.id.to_string()>{label(&size)}</option> }).collect_view()
-    };
+    let options = move |of: fn(Locale, &Catalogue) -> AnyView| move || work.catalogue.with(|catalogue| catalogue.as_ref().map(|catalogue| of(i18n.get_locale(), catalogue)));
+    let goods_list = options(|locale, catalogue| goods_options(locale, catalogue, None).into_any());
+    let size_list = options(|locale, catalogue| size_options(locale, catalogue, None).into_any());
     let preview = move || {
         let locale = i18n.get_locale();
         let terms = work.terms.get()?;
@@ -357,8 +333,8 @@ fn OfferForm(request_id: Uuid, quantity: i32, work: Work) -> impl IntoView {
         <form class="flex flex-col gap-4 border-t border-ink/30 pt-4" on:submit=submit>
             <label class=LABEL>{t!(i18n, shopper.price)} <input class=INPUT required inputmode="decimal" bind:value=price/><small>{t!(i18n, shopper.price_hint)}</small></label>
             <label class=LABEL>{t!(i18n, shopper.item_price)} <input class=INPUT required inputmode="decimal" bind:value=item_price/></label>
-            <label class=LABEL>{t!(i18n, shopper.goods)} <select class=INPUT required bind:value=goods><option value="">"-"</option>{goods_options}</select></label>
-            <label class=LABEL>{t!(i18n, shopper.size)} <select class=INPUT required bind:value=size><option value="">"-"</option>{size_options}</select></label>
+            <label class=LABEL>{t!(i18n, shopper.goods)} <select class=INPUT required bind:value=goods><option value="">"-"</option>{goods_list}</select></label>
+            <label class=LABEL>{t!(i18n, shopper.size)} <select class=INPUT required bind:value=size><option value="">"-"</option>{size_list}</select></label>
             <label class=LABEL>{t!(i18n, shopper.weight)} <input class=INPUT required inputmode="decimal" bind:value=weight/></label>
             <div>{preview}</div>
             <p role="alert">{move || work.action.error.get().map(|code| error_text(i18n.get_locale(), code))}</p>

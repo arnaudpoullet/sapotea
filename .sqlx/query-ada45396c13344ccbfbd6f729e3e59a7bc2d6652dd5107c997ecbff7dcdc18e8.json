@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.shopper_id, o.price, d.commission_bps, a.euros AS advance,\n                  NOT EXISTS (SELECT 1 FROM items i JOIN transport_orders t ON t.id = i.transport_order_id WHERE t.request_id = r.id AND i.status <> 'received')\n                  AND r.status = 'ordered' AS \"is_received!\"\n           FROM requests r JOIN orders d ON d.request_id = r.id JOIN offer_options x ON x.id = r.accepted_option_id JOIN offers o ON o.id = x.offer_id\n           JOIN payouts a ON a.request_id = r.id AND a.kind = 'advance' WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shopper_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "shopper_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "price",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "offers",
+            "name": "price"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "commission_bps",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "commission_bps"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "advance",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "payouts",
+            "name": "euros"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_received!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "ada45396c13344ccbfbd6f729e3e59a7bc2d6652dd5107c997ecbff7dcdc18e8"
+}

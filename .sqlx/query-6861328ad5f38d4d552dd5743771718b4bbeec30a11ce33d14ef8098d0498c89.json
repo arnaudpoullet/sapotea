@@ -1,0 +1,138 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id, i.status AS \"status: ParcelStatus\", i.weight_g, coalesce(k.provider = 'stub', false) AS \"is_pretend!\", k.url AS \"url?\", k.number AS \"number?\", k.carrier AS \"carrier?\",\n                  k.status AS \"inbound?: InboundStatus\", k.provider IS NOT NULL AS \"followed?\"\n           FROM items i JOIN transport_orders t ON t.id = i.transport_order_id LEFT JOIN trackers k ON k.item_id = i.id\n           WHERE t.request_id = $1 ORDER BY i.created_at, i.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status: ParcelStatus",
+        "type_info": {
+          "Custom": {
+            "name": "parcel_status",
+            "kind": {
+              "Enum": [
+                "created",
+                "awaiting_reception",
+                "delivered_to_warehouse",
+                "received"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "weight_g",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "weight_g"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_pretend!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "url?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "number?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "carrier?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "carrier"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "inbound?: InboundStatus",
+        "type_info": {
+          "Custom": {
+            "name": "inbound_status",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "moving",
+                "delivered",
+                "problem"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "trackers",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "followed?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      true,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "6861328ad5f38d4d552dd5743771718b4bbeec30a11ce33d14ef8098d0498c89"
+}

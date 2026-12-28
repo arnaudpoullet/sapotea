@@ -187,5 +187,7 @@ jobs:
           TF_VAR_alert_email: ${{ vars.ALERT_EMAIL }}
           TF_VAR_social_providers: ${{ vars.SOCIAL_PROVIDERS || '[]' }}
           TF_VAR_whatsapp_enabled: ${{ vars.WHATSAPP_ENABLED || 'false' }}
+          TF_VAR_environment: ${{ vars.ENVIRONMENT || 'production' }}
+          TF_VAR_trackingmore_enabled: ${{ vars.TRACKINGMORE_ENABLED || 'false' }}
           TF_VAR_payment_orange_money_number: ${{ vars.PAYMENT_ORANGE_MONEY_NUMBER }}
           TF_VAR_payment_wave_number: ${{ vars.PAYMENT_WAVE_NUMBER }}

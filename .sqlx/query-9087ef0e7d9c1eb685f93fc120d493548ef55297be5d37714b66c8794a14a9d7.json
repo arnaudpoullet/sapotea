@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO items (id, transport_order_id, status) VALUES ($1, $2, 'created')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9087ef0e7d9c1eb685f93fc120d493548ef55297be5d37714b66c8794a14a9d7"
+}

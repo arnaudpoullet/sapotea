@@ -49,7 +49,7 @@ The `FROM scratch` image contains the server, the CA certificates, the site, and
 - Give the runtime service account only secret access and the assets bucket.
 - The assets bucket is private, with public access prevention enforced.
 - Use Cloud Run's request-based billing. The CPU stops between requests, so nothing runs in the background.
-- Cloud Scheduler jobs post to `/api/tasks/send-emails` every minute and to `/api/tasks/expire-requests` every 5 minutes, with an OIDC token from their own service account and `BASE_URL` as the audience. Terraform sets `SCHEDULER_SERVICE_ACCOUNT` itself. The account needs no IAM role, because the service is public and checks the token itself.
+- Cloud Scheduler jobs post to `/api/tasks/send-emails` every minute, to `/api/tasks/expire-requests` every 5 minutes, and to `/api/tasks/update-tracking` every hour, with an OIDC token from their own service account and `BASE_URL` as the audience. Terraform sets `SCHEDULER_SERVICE_ACCOUNT` itself. The account needs no IAM role, because the service is public and checks the token itself.
 - Start Cloud Run at 1 CPU, 256 MiB, 0 to 3 instances. Raise memory first if image processing struggles.
 
 ### First deployment
@@ -70,7 +70,21 @@ A person does this once, in order:
 | `DOMAIN`, `EMAIL_FROM`, `ALERT_EMAIL` | Stage 2's variables |
 | `SOCIAL_PROVIDERS` | Optional, such as `["google"]` |
 | `WHATSAPP_ENABLED` | Optional, `true` once the WhatsApp secrets have values |
+| `ENVIRONMENT` | Optional: `staging` for a [test environment](#staging), `production` by default |
+| `TRACKINGMORE_ENABLED` | Optional, `true` once the TrackingMore secrets have values |
 | `PAYMENT_ORANGE_MONEY_NUMBER`, `PAYMENT_WAVE_NUMBER` | The numbers that customers pay to. At least one, or nobody can pay |
+
+## Staging
+
+With `ENV=staging`, as with `ENV=local`, the server knows that its data is fake (`Services::is_test`):
+
+- On the "Payments" page, an admin can pretend that money arrived. It goes through `settle`, like a real transfer, so customers keep the same screens as in production.
+- On a request's page, an admin can pretend to be the delivery company, for a tracking number that starts with `TEST`, such as `TEST123456`. The shopper's form proposes one, made from the order's reference: `TESTAB23CD` for `SPT-AB23CD`. A real link or number replaces it. The fake provider follows the `TEST` numbers, and spends no credit. Terraform runs a single instance, because that provider keeps its parcels in memory.
+- **Real providers work beside this.** Every other tracking number goes to the real provider, if its key is set. A payment goes to the provider that `PAYMENT_PROVIDER` names, with its test keys if it has any, and an admin can still pretend that its money arrived. Give staging its own keys and webhook addresses.
+- These areas have a dashed fuchsia border, which nothing else may use. The border is `TEST_AREA` in `ui/src/style.rs`, and `admin/src/testing.rs` holds what acts. The server answers 404 to their calls in production.
+- Emails and WhatsApp messages are real if they are configured.
+
+Staging needs its own Google Cloud project, database and secrets. The workflow only deploys one environment, chosen by the GitHub variables: a second one is not set up. Never set `ENV=staging` where real people buy: an admin could accept an offer without any money, and anyone can call the webhooks of the fake providers.
 
 ## Environment variables
 
@@ -85,9 +99,10 @@ A person does this once, in order:
 | `WHATSAPP_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | [WhatsApp](whatsapp.md). Unless all are set, phone numbers cannot be verified |
 | `SUPPORT_EMAIL` | Receives answers to our emails (`Reply-To`) and the WhatsApp messages that have no code. Terraform sets it to `contact@sapotea.com` |
 | `PAYMENT_PROVIDER`, `PAYMENT_ORANGE_MONEY_NUMBER`, `PAYMENT_WAVE_NUMBER` | [Payments](payments.md). Without a number, customers can't pay |
+| `TRACKING_PROVIDER`, `TRACKINGMORE_API_KEY`, `TRACKINGMORE_WEBHOOK_SECRET` | [Parcel tracking](parcels.md#tracking). Without a key, nothing is followed |
 | `SCHEDULER_SERVICE_ACCOUNT` | Email of the service account that may start scheduled tasks. Unused if `ENV=local` |
 | `ASSETS_BUCKET` | Image bucket, unless `ENV=local` |
-| `ENV` | `local` selects disk storage and readable logs |
+| `ENV` | `local` selects disk storage and readable logs. `staging` and `local` are [test environments](#staging). Anything else is production |
 | `LEPTOS_SITE_ADDR`, `LEPTOS_SITE_ROOT`, `LEPTOS_OUTPUT_NAME`, `LEPTOS_HASH_FILES` | Leptos serving |
 
 Build time also needs `SQLX_OFFLINE=true` and `LEPTOS_TAILWIND_VERSION`. Keep `.env` out of git and document variables in `.env.example`.

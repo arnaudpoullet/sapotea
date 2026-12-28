@@ -1,6 +1,6 @@
 use crate::auth::middleware::require_user;
 use crate::error::{ApiError, Ids, JsonBody, Params};
-use crate::handlers::{offers, orders};
+use crate::handlers::{offers, orders, tracking};
 use crate::notifications::{self, Notification};
 use crate::services::Services;
 use crate::{codes, fail};
@@ -10,13 +10,13 @@ use axum::middleware::from_fn;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use common::dal::offers::Due;
-use common::dal::{self, carriers, payments, requests, stores};
+use common::dal::{self, carriers, differences, parcels, payments, requests, stores};
 use common::model::auth::AuthUser;
 use common::model::enums::RequestStatus;
 use common::model::error::ErrorCode;
 use common::model::places::is_country_code;
-use common::model::request::{AdminRequest, AdminRequestDetail, Destination, DestinationOption, NewRequest, Request, RequestHistory};
-use common::routes::{PATH_DESTINATIONS, PATH_ORDER_PRICE, PATH_REQUEST, PATH_REQUEST_CANCELLATION, PATH_REQUEST_OFFERS, PATH_REQUEST_RESUBMISSION, PATH_REQUESTS};
+use common::model::request::{AdminRequest, AdminRequestDetail, Destination, DestinationOption, FlagCount, NewRequest, Request, RequestFlag, RequestHistory};
+use common::routes::{PATH_DESTINATIONS, PATH_ORDER_PRICE, PATH_REQUEST, PATH_REQUEST_CANCELLATION, PATH_REQUEST_FLAGS, PATH_REQUEST_OFFERS, PATH_REQUEST_RESUBMISSION, PATH_REQUESTS};
 use serde::Deserialize;
 use sqlx::{PgConnection, Postgres, Transaction};
 use std::time::{Duration, Instant};
@@ -45,6 +45,7 @@ pub fn request_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
 pub fn admin_request_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
     Router::new()
         .route(PATH_REQUESTS, get(list_all))
+        .route(PATH_REQUEST_FLAGS, get(flags))
         .route(PATH_REQUEST, get(detail))
         .route(PATH_ORDER_PRICE, post(orders::verify_price))
 }
@@ -52,15 +53,21 @@ pub fn admin_request_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
 #[derive(Deserialize)]
 struct Filter {
     status: Option<RequestStatus>,
+    flag: Option<RequestFlag>,
     #[serde(default)]
     page: i64,
 }
 
-async fn list_all(Extension(services): Extension<Services>, Params(Filter { status, page }): Params<Filter>) -> Result<Json<Vec<AdminRequest>>, ApiError> {
-    let list = requests::for_admin(&services.pool, status, page.clamp(0, MAX_PAGE), PAGE_SIZE)
+async fn list_all(Extension(services): Extension<Services>, Params(Filter { status, flag, page }): Params<Filter>) -> Result<Json<Vec<AdminRequest>>, ApiError> {
+    let list = requests::for_admin(&services.pool, status, flag, page.clamp(0, MAX_PAGE), PAGE_SIZE)
         .await
         .map_err(|error| fail!("requests.list_all", error))?;
     Ok(Json(list))
+}
+
+async fn flags(Extension(services): Extension<Services>) -> Result<Json<Vec<FlagCount>>, ApiError> {
+    let flags = requests::flags(&services.pool).await.map_err(|error| fail!("requests.flags", error))?;
+    Ok(Json(flags))
 }
 
 async fn detail(Extension(services): Extension<Services>, Ids(request_id): Ids<Uuid>) -> Result<Json<AdminRequestDetail>, ApiError> {
@@ -94,6 +101,7 @@ pub async fn poll(services: Services) {
         // Already logged.
         let _ = expire_due(&services).await;
         let _ = orders::refund_late(&services).await;
+        let _ = tracking::update_due(&services).await;
         tokio::time::sleep(LOCAL_POLL_INTERVAL).await;
     }
 }
@@ -126,7 +134,20 @@ async fn find(Extension(services): Extension<Services>, Extension(user): Extensi
     let payment = payments::of_request(&services.pool, request_id)
         .await
         .map_err(|error| fail!("requests.find.payment", error, %request_id))?;
-    Ok(Json(RequestHistory { request, events, payment }))
+    let parcel = parcels::of_customer(&services.pool, request_id)
+        .await
+        .map_err(|error| fail!("requests.find.parcel", error, %request_id))?;
+    let mut connection = services.pool.acquire().await.map_err(|error| fail!("requests.find.connect", error))?;
+    let difference = differences::of_customer(&mut connection, request_id)
+        .await
+        .map_err(|error| fail!("requests.find.difference", error, %request_id))?;
+    Ok(Json(RequestHistory {
+        request,
+        events,
+        payment,
+        parcel,
+        difference,
+    }))
 }
 
 pub async fn begin(services: &Services) -> Result<Transaction<'static, Postgres>, ApiError> {

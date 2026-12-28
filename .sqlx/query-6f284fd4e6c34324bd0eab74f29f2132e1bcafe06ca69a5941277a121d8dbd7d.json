@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT length_mm, width_mm, height_mm FROM package_sizes WHERE id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "length_mm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "package_sizes",
+            "name": "length_mm"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "width_mm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "package_sizes",
+            "name": "width_mm"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "height_mm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "package_sizes",
+            "name": "height_mm"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6f284fd4e6c34324bd0eab74f29f2132e1bcafe06ca69a5941277a121d8dbd7d"
+}

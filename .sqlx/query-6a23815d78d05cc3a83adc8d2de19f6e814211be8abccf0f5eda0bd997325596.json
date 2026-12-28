@@ -1,0 +1,39 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE trackers SET status = CASE WHEN status = 'delivered' THEN status ELSE $4 END, checked_at = now()\n         WHERE item_id = $1 AND provider = $2 AND provider_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "tracking_provider",
+            "kind": {
+              "Enum": [
+                "trackingmore",
+                "stub"
+              ]
+            }
+          }
+        },
+        "Text",
+        {
+          "Custom": {
+            "name": "inbound_status",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "moving",
+                "delivered",
+                "problem"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6a23815d78d05cc3a83adc8d2de19f6e814211be8abccf0f5eda0bd997325596"
+}

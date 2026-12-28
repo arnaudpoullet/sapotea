@@ -23,7 +23,8 @@
             "kind": {
               "Enum": [
                 "advance",
-                "refund"
+                "refund",
+                "balance"
               ]
             }
           }

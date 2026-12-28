@@ -126,6 +126,12 @@ async fn save_goods_type(Extension(services): Extension<Services>, Extension(use
 async fn save_package_size(Extension(services): Extension<Services>, Extension(user): Extension<AuthUser>, JsonBody(request): JsonBody<PackageSize>) -> Result<StatusCode, ApiError> {
     accepted(request.is_valid())?;
     let mut transaction = audit::begin(&services).await?;
+    let is_used = pricing::changes_used_size(&mut transaction, &request)
+        .await
+        .map_err(|error| fail!("pricing.save_package_size.used", error))?;
+    if is_used {
+        return Err(ErrorCode::SizeUsed.into());
+    }
     pricing::save_package_size(&mut transaction, &request)
         .await
         .map_err(|error| fail!("pricing.save_package_size", error))?;
